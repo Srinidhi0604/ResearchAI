@@ -38,6 +38,7 @@ public class LlmExtractionService {
             }
             Map<String,Object> schema=Map.of("type","object","properties",Map.of("fields",Map.of("type","object","properties",properties,"required",FIELDS,"additionalProperties",false)),"required",List.of("fields"),"additionalProperties",false);
             Map<String,Object> body=Map.of("model",model,"temperature",0,"max_tokens",1800,"response_format",Map.of("type","json_schema","json_schema",Map.of("name","paper_findings","strict",true,"schema",schema)),"messages",List.of(Map.of("role","system","content","You extract cautious, source-grounded literature review findings."),Map.of("role","user","content",prompt)));
+            if(openRouter){body=new HashMap<>(body);body.put("reasoning",Map.of("enabled",false));}
             if(endpoint.startsWith("http://127.0.0.1:")||endpoint.startsWith("http://localhost:")){body=new HashMap<>(body);body.put("reasoning_effort","none");}
             RestClient.RequestBodySpec request=client.post().uri(endpoint+"/chat/completions").contentType(MediaType.APPLICATION_JSON);
             if(key!=null&&!key.isBlank())request.header("Authorization","Bearer "+key);
@@ -45,12 +46,16 @@ public class LlmExtractionService {
             String response=request.body(body).retrieve().body(String.class);
             try{var dir=java.nio.file.Path.of("data","extraction-runs");java.nio.file.Files.createDirectories(dir);java.nio.file.Files.writeString(dir.resolve(java.util.UUID.randomUUID()+".json"),response);}catch(Exception ignored){}
             JsonNode root=mapper.readTree(response); String content=root.path("choices").path(0).path("message").path("content").asText();
+            if(content.isBlank())throw new IllegalStateException("Model returned no visible answer");
             JsonNode fields=mapper.readTree(content).path("fields"); Map<String,JsonNode> byName=new HashMap<>();if(fields.isObject())fields.fields().forEachRemaining(e->byName.put(e.getKey(),e.getValue()));else fields.forEach(n->byName.put(n.path("field").asText(),n));
             if(!byName.keySet().containsAll(FIELDS))throw new IllegalStateException("Model omitted required extraction fields");
             List<Insight> out=new ArrayList<>();
             for(String label:FIELDS){JsonNode n=byName.get(label);String value=n==null?"Not explicitly stated in the supplied text.":n.path("value").asText();String evidence=n==null?"":n.path("evidence").asText();if((evidence.isEmpty()&&!value.equals("Not explicitly stated in the supplied text."))||(!evidence.isEmpty()&&!source.contains(evidence))){evidence="";value="No verifiable supporting passage was returned.";}out.add(new Insight(label,value,evidence,doi));}
             lastMode.set((openRouter?"OpenRouter AI extraction":"AI extraction")+"; exact supporting quotes checked");return out;
-        } catch(Exception ex) { lastMode.set("Source excerpts (AI request failed: "+ex.getClass().getSimpleName()+")");return excerpts(doi,abstractText,results,discussion,limitations,futureWork,conclusion); }
+        } catch(org.springframework.web.client.RestClientResponseException ex) {
+            String reason=ex.getStatusCode().value()==429?"OpenRouter free limit reached":ex.getStatusCode().value()==401||ex.getStatusCode().value()==403?"AI API key rejected":"AI HTTP "+ex.getStatusCode().value();
+            lastMode.set("Source excerpts ("+reason+")");return excerpts(doi,abstractText,results,discussion,limitations,futureWork,conclusion);
+        } catch(Exception ex) { lastMode.set("Source excerpts (AI response unavailable: "+ex.getClass().getSimpleName()+")");return excerpts(doi,abstractText,results,discussion,limitations,futureWork,conclusion); }
     }
     public boolean configured(){if(setting("OPENROUTER_PROVIDER","provider").equalsIgnoreCase("openrouter"))return !safe(System.getenv("OPENROUTER_API_KEY")).isBlank();return !safe(System.getenv("OPENROUTER_API_KEY")).isBlank()||!safe(System.getenv("OPENAI_API_KEY")).isBlank()||!setting("OPENAI_BASE_URL","baseUrl").isBlank();}
     private List<Insight> localExtract(String endpoint,String model,String doi,String abs,String results,String gaps,String future,String conclusion){

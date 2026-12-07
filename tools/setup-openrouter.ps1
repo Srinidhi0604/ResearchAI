@@ -24,7 +24,7 @@ $router=[pscustomobject]@{
     models=@([pscustomobject]@{
         id='nvidia/nemotron-3.5-super-vl:free'
         name='Nemotron 3.5 Super VL (OpenRouter free)'
-        reasoning=$true
+        reasoning=$false
         input=@('text')
         contextWindow=1000000
         maxTokens=4096
@@ -35,4 +35,4 @@ $models.providers | Add-Member -NotePropertyName openrouter -NotePropertyValue $
 $models | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $modelFile -Encoding utf8
 New-Item -ItemType Directory -Force data | Out-Null
 @('provider=openrouter','model=nvidia/nemotron-3.5-super-vl:free') | Set-Content -LiteralPath 'data\ai.properties' -Encoding ascii
-Write-Output 'OpenRouter model configured for Feynman. Set OPENROUTER_API_KEY, then run tools/start-openrouter.ps1.'
+Write-Output 'OpenRouter free model configured for Feynman.'

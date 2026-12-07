@@ -50,10 +50,10 @@ public class CorpusImportService {
     private double titleOverlap(String a,String b){Set<String>x=new HashSet<>(Arrays.asList(a.toLowerCase(Locale.ROOT).split("\\W+"))),y=new HashSet<>(Arrays.asList(b.toLowerCase(Locale.ROOT).split("\\W+")));Set<String>stop=Set.of("a","an","and","the","for","of","in","with","to","using");x.removeAll(stop);y.removeAll(stop);int size=Math.min(x.size(),y.size());x.retainAll(y);return size==0?1:(double)x.size()/size;}
     public void publishers(){for(Paper p:workspace.state().library){if(!p.isMetadataVerified()||!p.getConclusionText().isBlank()||p.getSourceUrl().isBlank())continue;workers.submit(()->{try{p.setRetrievalStatus("Retrieving publisher full text");workspace.importPapers(List.of(p));content.publisherFullText(p);}catch(Exception ignored){}finally{p.setRetrievalStatus(p.getConclusionText().isBlank()?(p.getAbstractText().isBlank()?"Metadata only; upload source PDF":"Abstract available; upload PDF for conclusion"):"Full text and conclusion available");workspace.importPapers(List.of(p));}});}}
     public void extract(String id){
-        if(!llm.configured())throw new IllegalStateException("Start the app with a local model endpoint first");
+          if(!llm.configured())throw new IllegalStateException("Configure an AI provider before extraction. For OpenRouter, set OPENROUTER_API_KEY and restart with tools/start-openrouter.ps1.");
         for(Paper p:workspace.state().library){if(id!=null&&!id.equals(p.getId()))continue;if(p.getAbstractText().isBlank()&&p.getFullText().isBlank())continue;
             p.setExtractionMode("Queued AI extraction");workspace.importPapers(List.of(p));
-            extractionWorker.submit(()->{p.setExtractionMode("Extracting with local AI");workspace.importPapers(List.of(p));try{
+             extractionWorker.submit(()->{p.setExtractionMode("Extracting with AI");workspace.importPapers(List.of(p));try{
                 String raw=p.getFullText();String text=raw.replaceAll("\\s+"," ");
                 p.setInsights(llm.extract(p.getDoi(),p.getAbstractText(),pdf.labeled(raw,"results?|findings|evaluation"),text.substring(Math.max(0,text.length()-6000)),passages(text,"limitations? of (?:this|our)|this study has|our (?:study|work|approach|method).{0,80}(?:limited|limitation)|we acknowledge"),passages(text,"future (?:work|research|studies)|further (?:research|work|studies)|we (?:plan|intend) to"),p.getConclusionText()));
                 p.setExtractionMode(llm.lastMode());
