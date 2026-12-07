@@ -27,7 +27,8 @@ public class WorkspaceService {
     private final LiteratureSearchService searches=new LiteratureSearchService();
     private List<String> searchMessages=List.of();
     public synchronized List<String> searchMessages(){return searchMessages;}
-    public List<Paper> search(String query){var result=searches.search(query,state().library);synchronized(this){searchMessages=result.messages();state.searches++;save();}return result.papers();}
+    public List<Paper> search(String query){return searchDetailed(query).papers();}
+    private LiteratureSearchService.Result searchDetailed(String query){var result=searches.search(query,state().library);synchronized(this){searchMessages=result.messages();state.searches++;save();}return result;}
     public synchronized boolean add(String doi) {
         if(doi==null||doi.isBlank())return false;
         doi=doi.replaceFirst("(?i)^https?://doi.org/","");
@@ -57,16 +58,19 @@ public class WorkspaceService {
     private final FeynmanAgentService feynman=new FeynmanAgentService();
     private final java.util.concurrent.ExecutorService agentWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     public WorkspaceState.AgentSession ask(String question){return ask(question,"evidence");}
-    public WorkspaceState.AgentSession ask(String question,String engine){
+    public WorkspaceState.AgentSession ask(String question,String engine){return ask(question,engine,"balanced");}
+    public WorkspaceState.AgentSession ask(String question,String engine,String mode){
         if(question==null||question.isBlank())throw new IllegalArgumentException("Enter a research question");
-        WorkspaceState.AgentSession a=new WorkspaceState.AgentSession();a.question=question;a.response="Queued — collecting evidence";
+        WorkspaceState.AgentSession a=new WorkspaceState.AgentSession();a.question=question.trim();a.response="Queued — collecting evidence";a.mode=Set.of("fast","balanced","deep").contains(mode)?mode:"balanced";
         synchronized(this){state.sessions.add(0,a);save();}
         agentWorker.submit(()->{try{
-            List<Paper> results=search(question);
-            List<Paper> used=engine.equals("feynman")?feynman.sources(question,results):results.stream().limit(10).toList();
-            synchronized(this){a.sources=used.stream().map(p->{Paper copy=new Paper(p.getTitle(),p.getAuthors(),p.getYear(),p.getDoi());copy.setId(p.getId());copy.setAbstractText(p.getAbstractText());copy.setConclusionText(p.getConclusionText());copy.setConclusionLabel(p.getConclusionLabel());copy.setMetadataVerified(p.isMetadataVerified());return copy;}).toList();save();}
+            updateAgentPhase(a,"searching");
+            LiteratureSearchService.Result searchResult=searchDetailed(question);List<Paper> results=searchResult.papers();
+            int maxSources=a.mode.equals("fast")?12:a.mode.equals("deep")?40:24;
+            List<Paper> used=engine.equals("feynman")?feynman.sources(question,results,maxSources):results.stream().limit(10).toList();
+            synchronized(this){a.candidatesRetrieved=results.size();a.sourcesScreened=results.size();a.sourcesSelected=used.size();a.retrievalSummary=String.join("; ",searchResult.messages())+"; locally screened "+results.size()+" candidates and selected "+used.size()+" for source-grounded synthesis";a.sources=used.stream().map(p->{Paper copy=new Paper(p.getTitle(),p.getAuthors(),p.getYear(),p.getDoi());copy.setId(p.getId());copy.setAbstractText(p.getAbstractText());copy.setFullText(p.getFullText());copy.setConclusionText(p.getConclusionText());copy.setConclusionLabel(p.getConclusionLabel());copy.setRetrievalStatus(p.getRetrievalStatus());copy.setMetadataVerified(p.isMetadataVerified());copy.setSourceFile(p.getSourceFile());copy.setSourceUrl(p.getSourceUrl());copy.setInsights(new ArrayList<>(p.getInsights()));return copy;}).toList();a.phase="reading";save();}
             String response;
-            if(engine.equals("feynman"))response=feynman.research(a.id,question,results);
+            if(engine.equals("feynman")){updateAgentPhase(a,"drafting");response=feynman.research(a.id,question,results,maxSources);}
             else{StringBuilder b=new StringBuilder("Evidence brief — source excerpts, not an AI synthesis\n\n");
                 if(results.isEmpty())b.append("No matching evidence found. Check search provider status or upload papers.");
                 int i=0;for(Paper p:results.stream().limit(10).toList()){b.append("[").append(++i).append("] ").append(p.getTitle()).append(" (").append(p.getYear()).append(")\nDOI: ").append(p.getDoi()).append("\n");
@@ -74,9 +78,11 @@ public class WorkspaceService {
                     if(!p.getConclusionText().isBlank())b.append("Conclusion excerpt: ").append(p.getConclusionText().substring(0,Math.min(1100,p.getConclusionText().length()))).append("\n");
                     for(var insight:p.getInsights())if((insight.getField().contains("Gaps")||insight.getField().equals("Future Work"))&&!insight.getEvidence().isBlank())b.append(insight.getField()).append(": ").append(insight.getEvidence()).append("\n");b.append("\n");}
                 b.append("Provider status: ").append(String.join("; ",searchMessages()));response=b.toString();}
-            synchronized(this){a.response=response;save();}
-        }catch(Exception e){synchronized(this){a.response="Research failed: "+e.getMessage();save();}}});return a;
+            synchronized(this){a.response=response;a.phase="complete";save();}
+        }catch(Exception e){synchronized(this){a.response="Research failed: "+e.getMessage();a.phase="failed";save();}}});return a;
     }
+    private synchronized void updateAgentPhase(WorkspaceState.AgentSession session,String phase){session.phase=phase;save();}
+    public synchronized void removeSession(String id){if(state.sessions.removeIf(session->session.id.equals(id)))save();}
     public synchronized void addMember(String name){if(name!=null&&!name.isBlank()&&!state.teamMembers.contains(name.trim())){state.teamMembers.add(name.trim());save();}}
     public synchronized void removeMember(String name){state.teamMembers.remove(name);save();}
     @Scheduled(fixedDelay=3600000) public synchronized void scheduledRoutines(){for(var r:state.routines){if(!r.enabled)continue;try{LocalDateTime last=r.lastRun.isBlank()?LocalDateTime.MIN:LocalDateTime.parse(r.lastRun);long hours=r.frequency.equals("daily")?24:168;if(Duration.between(last,LocalDateTime.now()).toHours()>=hours)runRoutine(r.id);}catch(Exception ignored){}}}

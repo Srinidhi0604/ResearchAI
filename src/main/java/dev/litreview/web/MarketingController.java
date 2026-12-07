@@ -42,7 +42,7 @@ public class MarketingController {
             case "library" -> List.of(new Panel("A home for your research","Add papers by DOI or save them from search. Reuse the library across the workspace.","Saved sources",List.of("Title, authors and year","DOI and abstract","Reusable source collection")),new Panel("Bring your own papers","Upload PDFs alongside DOIs or BibTeX to extract source text and build a comparison.","DOI and PDF ingestion",List.of("Import references","Attach corresponding PDFs","Inspect source evidence")));
             default -> List.of(new Panel("Keep a topic in view","Create a daily or weekly literature search and save newly discovered papers while the application is running.","Recurring literature search",List.of("Choose a query","Set a schedule","Review the latest run")),new Panel("Stay in control of the schedule","Run a search immediately, inspect its result count, or pause and resume a routine.","Routine controls",List.of("Run now","Pause","Resume")));
         });
-        model.addAttribute("destination",switch(slug){case "research-agent"->"/agent";case "systematic-review"->"/reviews";default->"/"+slug;});
+        model.addAttribute("destination",switch(slug){case "research-agent"->"/app/agent";case "systematic-review"->"/reviews";default->"/"+slug;});
         return "solution";
     }
     @GetMapping("/industries/{slug}") public String industry(@PathVariable String slug,Model model){

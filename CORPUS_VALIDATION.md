@@ -9,7 +9,7 @@ All 101 rows are retained. CSV: 101 data rows. BibTeX: 101 entries. 255 nonempty
 - full texts: 48
 - conclusions / closing sections: 35
 - citation warnings: 3
-- Papers with local AI summaries: 90
+- Papers with local AI summaries: 89
 - Offline regressions: PDF section boundaries, exact evidence, DOI-less persistence, new-session CSV edits, report assembly, screening, routines, scanned-PDF handling, and rejection of unsupported model evidence.
 - Live agent: Feynman/Ollama returned a source-grounded brief with a supplied DOI and expandable source cards.
 
