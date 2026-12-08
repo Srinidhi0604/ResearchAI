@@ -26,17 +26,37 @@ public class AgentWorkspaceController {
     private final ResearchRun research;
     public AgentWorkspaceController(WorkspaceService workspace,PdfExtractionService pdf,BibService bib,DoiService dois,ResearchRun research){this.workspace=workspace;this.pdf=pdf;this.bib=bib;this.dois=dois;this.research=research;}
 
-    @GetMapping("/app/agent") public String page(){return "agent-workspace";}
-    @GetMapping("/app/agent/{id}/report") public String print(@PathVariable String id,org.springframework.ui.Model model){var s=find(id);if(s.report==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"This run has no report to print");model.addAttribute("run",s);return "agent-report";}
+    /** One shell, four pages. The feature name decides the title, composer fields and which runs are listed. */
+    @GetMapping({"/app/agent","/app/reports","/app/reviews","/app/pharma"}) public String page(jakarta.servlet.http.HttpServletRequest request,org.springframework.ui.Model model){
+        String path=request.getRequestURI().substring(request.getContextPath().length());
+        model.addAttribute("feature",PAGES.entrySet().stream().filter(e->e.getValue().equals(path)).map(Map.Entry::getKey).findFirst().orElse("research"));
+        String feature=(String)model.getAttribute("feature");
+        model.addAllAttributes(COPY.get(feature));
+        model.addAttribute("saved",feature.equals("report")?"/reports?saved=1":feature.equals("review")?"/reviews?saved=1":null);
+        return "agent-workspace";
+    }
+    private static final Map<String,Map<String,Object>> COPY=Map.of(
+        "research",copy("Research agent","Ask a research question about the evidence…","Begin with a research question","Search the literature, inspect the evidence, and open the report, table, or chart generated from your sources.",
+            "Does sleep deprivation impair immune response in adults?","What affects the thermostability of proteins?"),
+        "report",copy("Reports","What should this report answer?","Write a cited report","A report from a fresh search, or only from the papers you saved in your library.",
+            "How well does eGFR slope work as a surrogate endpoint in kidney disease trials?","What biomarkers are associated with Lennox-Gastaut syndrome outcomes?"),
+        "review",copy("Systematic reviews","State the review question…","Run a systematic review","Screen sources against your criteria, extract your columns, and get tables with counted findings.",
+            "Does exercise reduce depressive symptoms in adolescents?","Is intermittent fasting better than calorie restriction for weight loss in adults?"),
+        "pharma",copy("Pharma research","Ask about a drug, trial, safety signal or population…","Pharma evidence reports","Searches published papers and registered trials, then reports outcomes in tables with a forest plot where ratios are reported.",
+            "In adults with schizophrenia stabilized on oral aripiprazole, what are relapse and hospitalization outcomes, adherence, and metabolic AEs with monthly aripiprazole LAI vs other LAIs in real-world Spanish settings?",
+            "Compare published relapse and disability outcomes for ocrelizumab versus ofatumumab"));
+    private static Map<String,Object> copy(String title,String placeholder,String heading,String blurb,String... examples){return Map.of("title",title,"placeholder",placeholder,"heading",heading,"blurb",blurb,"examples",List.of(examples));}
+    private static final Map<String,String> PAGES=Map.of("research","/app/agent","report","/app/reports","review","/app/reviews","pharma","/app/pharma");
+    @GetMapping("/app/agent/{id}/report") public String print(@PathVariable String id,org.springframework.ui.Model model){var s=find(id);if(s.report==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"This run has no report to print");model.addAttribute("run",s);model.addAttribute("back",PAGES.getOrDefault(s.kind,"/app/agent"));return "agent-report";}
 
     @GetMapping("/api/agent/sessions") @ResponseBody
-    public List<Map<String,Object>> sessions(){return workspace.state().sessions.stream().map(s->{Map<String,Object> item=new LinkedHashMap<>();item.put("id",s.id);item.put("question",s.question);item.put("phase",s.phase);item.put("created",s.created);item.put("sourceCount",s.sources.size());return item;}).toList();}
+    public List<Map<String,Object>> sessions(){return workspace.state().sessions.stream().map(s->{Map<String,Object> item=new LinkedHashMap<>();item.put("id",s.id);item.put("question",s.question);item.put("phase",s.phase);item.put("created",s.created);item.put("sourceCount",s.sources.size());item.put("kind",s.kind);return item;}).toList();}
 
     @GetMapping("/api/agent/sessions/{id}") @ResponseBody
     public WorkspaceState.AgentSession session(@PathVariable String id){return find(id);}
 
     @PostMapping(value="/api/agent/ask",consumes=MediaType.MULTIPART_FORM_DATA_VALUE) @ResponseBody
-    public Map<String,String> ask(@RequestParam String question,@RequestParam(defaultValue="balanced") String mode,@RequestParam(name="files",required=false) List<MultipartFile> files){
+    public Map<String,String> ask(@RequestParam String question,@RequestParam(defaultValue="balanced") String mode,@RequestParam(defaultValue="research") String kind,@RequestParam(defaultValue="false") boolean useLibrary,@RequestParam(defaultValue="") String criteria,@RequestParam(defaultValue="") String columns,@RequestParam(name="files",required=false) List<MultipartFile> files){
         if(question==null||question.isBlank())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Enter a research question");
         List<Paper> imported=new ArrayList<>();
         try {
@@ -60,7 +80,8 @@ public class AgentWorkspaceController {
             }
             if(!imported.isEmpty())workspace.importPapers(imported);
         }catch(ResponseStatusException e){throw e;}catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Could not import attachment: "+e.getMessage(),e);}
-        WorkspaceState.AgentSession session=research.start(question,mode);
+        WorkspaceState.AgentSession session;
+        try{session=research.start(question,mode,kind,useLibrary,criteria,columns);}catch(IllegalArgumentException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,e.getMessage());}
         return Map.of("id",session.id,"attached",String.valueOf(imported.size()));
     }
 
@@ -81,8 +102,20 @@ public class AgentWorkspaceController {
     @GetMapping("/api/agent/sessions/{id}/gaps.md") @ResponseBody
     public ResponseEntity<String> gaps(@PathVariable String id){var s=find(id);if(s.gaps.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"No research gaps for this session yet");return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"research-gaps.md\"").contentType(MediaType.parseMediaType("text/markdown;charset=UTF-8")).body(ResearchMarkdown.gaps(s));}
 
+    /** The evidence table as shown on screen; ids limits it to the ticked rows. */
     @GetMapping("/api/agent/sessions/{id}/table.csv") @ResponseBody
-    public ResponseEntity<String> table(@PathVariable String id){var s=find(id);StringBuilder csv=new StringBuilder("Title,Authors,Year,DOI,Abstract,Conclusion,Abstract Focus,Key Contributions,Drawbacks / Gaps,Future Work\n");for(Paper p:s.sources){List<String> row=new ArrayList<>(List.of(p.getTitle(),p.getAuthors(),p.getYear(),p.getDoi(),p.getAbstractText(),p.getConclusionText()));for(String field:List.of("Abstract Focus","Key Contributions (with metrics)","Drawbacks / Gaps","Future Work"))row.add(p.getInsights().stream().filter(i->i.getField().equals(field)).map(i->i.getValue()).findFirst().orElse(""));csv.append(row.stream().map(AgentWorkspaceController::csv).collect(Collectors.joining(","))).append('\n');}return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"research-agent-table.csv\"").contentType(new MediaType("text","csv",StandardCharsets.UTF_8)).body(csv.toString());}
+    public ResponseEntity<String> table(@PathVariable String id,@RequestParam(required=false) List<String> ids){
+        var s=find(id);
+        List<String> columns=s.columns.isEmpty()?List.of("Abstract Focus","Conclusion","Drawbacks / Gaps","Future Work"):s.columns.stream().map(c->c.name).toList();
+        StringBuilder out=new StringBuilder("Title,Authors,Year,DOI or ID,").append(columns.stream().map(AgentWorkspaceController::csv).collect(Collectors.joining(","))).append('\n');
+        for(Paper p:s.sources){
+            if(ids!=null&&!ids.contains(p.getId()))continue;
+            List<String> row=new ArrayList<>(List.of(p.getTitle(),p.getAuthors(),p.getYear(),p.getCiteKey()));
+            for(String field:columns)row.add(p.getInsights().stream().filter(i->i.getField().equals(field)&&!i.getEvidence().isBlank()).map(i->i.getValue()).findFirst().orElse("No mention found"));
+            out.append(row.stream().map(AgentWorkspaceController::csv).collect(Collectors.joining(","))).append('\n');
+        }
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"research-agent-table.csv\"").contentType(new MediaType("text","csv",StandardCharsets.UTF_8)).body(out.toString());
+    }
 
     @GetMapping("/api/agent/sessions/{id}/references.bib") @ResponseBody
     public ResponseEntity<String> references(@PathVariable String id){var s=find(id);return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"references.bib\"").contentType(MediaType.parseMediaType("application/x-bibtex;charset=UTF-8")).body(bib.create(s.sources));}

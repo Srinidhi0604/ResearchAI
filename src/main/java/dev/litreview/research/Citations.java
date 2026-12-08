@@ -7,12 +7,12 @@ import java.util.regex.Pattern;
 
 /** DOI and quote checks shared by every model answer in a research run. */
 final class Citations {
-    private static final Pattern DOI = Pattern.compile("(?i)10\\.\\d{4,9}/[-._;()/:A-Z0-9]+");
+    private static final Pattern DOI = Pattern.compile("(?i)10\\.\\d{4,9}/[-._;()/:A-Z0-9]+|nct:NCT\\d{8}|pmid:\\d+|lib:[0-9a-f]{8}");
     private Citations() {}
 
     static Set<String> allowed(List<Paper> sources) {
         Set<String> out = new HashSet<>();
-        for (Paper p : sources) if (!safe(p.getDoi()).isBlank()) out.add(p.getDoi().toLowerCase(Locale.ROOT));
+        for (Paper p : sources) if (!safe(p.getCiteKey()).isBlank()) out.add(p.getCiteKey().toLowerCase(Locale.ROOT));
         return out;
     }
 
@@ -27,8 +27,8 @@ final class Citations {
         Set<String> one = new HashSet<>();
         for (Paper p : sources) {
             one.clear();
-            one.add(safe(p.getDoi()).toLowerCase(Locale.ROOT));
-            if (!safe(p.getDoi()).isBlank() && isAllowed(raw, one)) return p.getDoi();
+            one.add(safe(p.getCiteKey()).toLowerCase(Locale.ROOT));
+            if (!safe(p.getCiteKey()).isBlank() && isAllowed(raw, one)) return p.getCiteKey();
         }
         return null;
     }

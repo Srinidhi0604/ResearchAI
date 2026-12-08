@@ -39,8 +39,8 @@ public class LibraryController {
             case "merge" -> workspace.mergePapers(str(input,"keepId"),str(input,"mergeId"));
             case "keepBoth" -> workspace.keepBoth(str(input,"keepId"),str(input,"mergeId"));
             case "markDuplicate" -> workspace.recordDuplicateDecision(str(input,"keepId"),str(input,"mergeId"),true,"Marked by reviewer","Human review");
-            case "report" -> {workspace.reportSelected(str(input,"question"),ids);redirect="/reports";}
-            case "review" -> {workspace.reviewSelected(name,str(input,"question"),ids);redirect="/reviews";}
+            case "report" -> {workspace.reportSelected(str(input,"question"),ids);redirect="/reports?saved=1";}
+            case "review" -> {workspace.reviewSelected(name,str(input,"question"),ids);redirect="/reviews?saved=1";}
             case "extract" -> {for(String paperId:ids)imports.extract(paperId);redirect="/ingest";}
             default -> throw new IllegalArgumentException("Unknown library action");
         }return Map.of("ok",true,"id",id,"redirect",redirect,"shareUrl",shareUrl);

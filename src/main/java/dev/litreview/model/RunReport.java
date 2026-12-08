@@ -19,10 +19,18 @@ public class RunReport {
     }
     public static class Criterion { public String name = "", question = ""; }
     public static class Decision {
-        public String title = "", doi = "", excludedBy = "";
+        /** missed names the one criterion a near match was kept despite. */
+        public String title = "", doi = "", excludedBy = "", missed = "";
         public List<String> verdicts = new ArrayList<>();
     }
-    public static class Column { public String name = "", instruction = ""; }
+    /** group is the outcome table this column belongs to, or "" for a study characteristic or standard field. */
+    public static class Column { public String name = "", instruction = "", group = ""; }
+    /** One plottable number with the quote it was checked against. ciLow and ciHigh are null when none was stated. */
+    public static class Point {
+        public String outcome = "", measure = "", group = "", study = "", doi = "", quote = "";
+        public double value;
+        public Double ciLow, ciHigh;
+    }
     public static class Row {
         public List<String> cells = new ArrayList<>();
         public List<Integer> cites = new ArrayList<>();
@@ -40,7 +48,7 @@ public class RunReport {
     }
     public static class Reference {
         public int number;
-        public String authors = "", year = "", title = "", venue = "", doi = "";
+        public String authors = "", year = "", title = "", venue = "", doi = "", url = "";
     }
 
     /** Items placed by kind (column) and effect direction (row). */

@@ -17,6 +17,8 @@ public class WorkspaceController {
     public String page(@RequestParam(name="q",required=false) String q,Model model,jakarta.servlet.http.HttpServletRequest request){
         String path=request.getRequestURI();String view=path.equals("/")?"workspace":path.substring(1);
         if(path.equals("/agent"))return "redirect:/app/agent";
+        // The agent pages replace these; ?saved=1 still opens the earlier library reports and manual screening.
+        if((path.equals("/reports")||path.equals("/reviews"))&&request.getParameter("saved")==null)return "redirect:/app"+path;
         if(path.equals("/library"))return "redirect:/app/library";
         model.addAttribute("view",view);model.addAttribute("state",workspace.state());model.addAttribute("query",q==null?"":q);
         List<Paper> results=path.equals("/search")&&q!=null&&!q.isBlank()?workspace.search(q):List.of();
@@ -28,10 +30,10 @@ public class WorkspaceController {
     }
     @PostMapping("/library/add") public String add(jakarta.servlet.http.HttpServletRequest request){String[] dois=request.getParameterValues("doi");if(dois!=null)for(String d:dois)workspace.add(d);/* raw values: Spring's List binding would split DOIs containing commas */return "redirect:/library";}
     @PostMapping("/library/remove") public String remove(@RequestParam String doi){workspace.remove(doi);return "redirect:/library";}
-    @PostMapping("/reports/create") public String report(@RequestParam String question){workspace.report(question);return "redirect:/reports";}
+    @PostMapping("/reports/create") public String report(@RequestParam String question){workspace.report(question);return "redirect:/reports?saved=1";}
     @GetMapping("/reports/{id}/download")@ResponseBody public org.springframework.http.ResponseEntity<String> reportDownload(@PathVariable String id){var report=workspace.state().reports.stream().filter(r->r.id.equals(id)).findFirst().orElseThrow(()->new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));return org.springframework.http.ResponseEntity.ok().header("Content-Disposition","attachment; filename=\"research-report.md\"").contentType(org.springframework.http.MediaType.parseMediaType("text/markdown;charset=UTF-8")).body(report.content);}
-    @PostMapping("/reviews/create") public String review(@RequestParam String title,@RequestParam String question,@RequestParam(defaultValue="") String criteria){workspace.review(title,question,criteria);return "redirect:/reviews";}
-    @PostMapping("/reviews/screen") public String screen(@RequestParam String id,@RequestParam String doi,@RequestParam String decision,@RequestParam(defaultValue="") String reason){workspace.screen(id,doi,decision,reason);return "redirect:/reviews";}
+    @PostMapping("/reviews/create") public String review(@RequestParam String title,@RequestParam String question,@RequestParam(defaultValue="") String criteria){workspace.review(title,question,criteria);return "redirect:/reviews?saved=1";}
+    @PostMapping("/reviews/screen") public String screen(@RequestParam String id,@RequestParam String doi,@RequestParam String decision,@RequestParam(defaultValue="") String reason){workspace.screen(id,doi,decision,reason);return "redirect:/reviews?saved=1";}
     @PostMapping("/routines/create") public String routine(@RequestParam String name,@RequestParam String query,@RequestParam(defaultValue="weekly") String frequency){workspace.routine(name,query,frequency);return "redirect:/routines";}
     @PostMapping("/routines/toggle") public String toggle(@RequestParam String id){workspace.toggleRoutine(id);return "redirect:/routines";}
     @PostMapping("/routines/run") public String run(@RequestParam String id){workspace.runRoutine(id);return "redirect:/routines";}

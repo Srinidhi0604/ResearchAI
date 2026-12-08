@@ -30,7 +30,7 @@ public final class AiProvider {
     /** The active provider, or null when no model is configured. Precedence: Gemini, OpenRouter, OpenAI/local endpoint. */
     public static Config resolve(){
         String gemini=env("GEMINI_API_KEY");
-        if(!gemini.isBlank())return new Config("Gemini",GEMINI_ENDPOINT,gemini,or(env("GEMINI_MODEL"),"gemini-3.1-flash-lite"),List.of(or(env("GEMINI_FALLBACK_MODEL"),"gemini-flash-lite-latest")),"");
+        if(!gemini.isBlank())return new Config("Gemini",GEMINI_ENDPOINT,gemini,or(env("GEMINI_MODEL"),"gemini-3.1-flash-lite"),List.of(or(env("GEMINI_FALLBACK_MODEL"),"gemini-flash-latest")),"");
         String router=env("OPENROUTER_API_KEY");
         if(!router.isBlank()||setting("OPENROUTER_PROVIDER","provider").equalsIgnoreCase("openrouter"))
             return new Config("OpenRouter","https://openrouter.ai/api/v1",router,or(setting("OPENROUTER_MODEL","model"),"nvidia/nemotron-3.5-super-vl:free"),List.of("openrouter/free"),router.isBlank()?"OpenRouter API key missing":"");
@@ -76,6 +76,9 @@ public final class AiProvider {
                     reason=code==429?c.name()+" rate limit reached ("+model+")":c.name()+" HTTP "+code+" ("+model+")";
                     if(code!=429&&code<500)throw new AiException(reason);
                     if(attempt==0)sleep();
+                }catch(org.springframework.web.client.ResourceAccessException ex){// timeout or dropped connection: worth one more try
+                    reason=model+" unreachable: "+(ex.getCause()==null?"connection failed":ex.getCause().getClass().getSimpleName());
+                    if(attempt==0)sleep();
                 }catch(Exception ex){reason=model+" unavailable: "+ex.getClass().getSimpleName();break;}
             }
         }
@@ -87,5 +90,5 @@ public final class AiProvider {
     private static String or(String v,String fallback){return v==null||v.isBlank()?fallback:v;}
     private static double number(String name,double fallback){try{return Double.parseDouble(env(name));}catch(Exception e){return fallback;}}
     private static void sleep(){try{Thread.sleep(2000);}catch(InterruptedException e){Thread.currentThread().interrupt();}}
-    private static RestClient client(){var factory=new org.springframework.http.client.JdkClientHttpRequestFactory(java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());factory.setReadTimeout(Duration.ofSeconds(180));return RestClient.builder().requestFactory(factory).build();}
+    private static RestClient client(){var factory=new org.springframework.http.client.JdkClientHttpRequestFactory(java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());factory.setReadTimeout(Duration.ofSeconds(300));return RestClient.builder().requestFactory(factory).build();}
 }

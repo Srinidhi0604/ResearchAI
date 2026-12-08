@@ -95,7 +95,7 @@ class ResearchAgent {
         List<Map<String, String>> sources = selected.stream().map(p -> {
             Map<String, String> s = new LinkedHashMap<>();
             s.put("title", safe(p.getTitle()));
-            s.put("doi", safe(p.getDoi()));
+            s.put("doi", safe(p.getCiteKey()));
             s.put("abstract", clip(p.getAbstractText(), 1100));
             s.put("conclusion", clip(p.getConclusionText(), 900));
             s.put("relevant full-text excerpt", passage(p.getFullText(), terms));

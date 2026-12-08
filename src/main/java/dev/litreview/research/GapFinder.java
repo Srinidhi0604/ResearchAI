@@ -51,7 +51,7 @@ class GapFinder {
         List<Map<String, String>> records = new ArrayList<>();
         for (Paper p : sources) {
             Map<String, String> r = new LinkedHashMap<>();
-            r.put("doi", safe(p.getDoi()));
+            r.put("doi", safe(p.getCiteKey()));
             r.put("title", safe(p.getTitle()));
             r.put("year", safe(p.getYear()));
             r.put("abstract", clip(p.getAbstractText(), 900));
@@ -100,7 +100,7 @@ class GapFinder {
             for (JsonNode e : n.path("evidence")) {
                 String doi = Citations.canonical(e.path("doi").asText(""), sources);
                 String quote = Citations.normalize(e.path("quote").asText("")).replaceAll("^[\"“]|[\"”]$", "");
-                Paper paper = doi == null ? null : sources.stream().filter(p -> doi.equals(p.getDoi())).findFirst().orElse(null);
+                Paper paper = doi == null ? null : sources.stream().filter(p -> doi.equals(p.getCiteKey())).findFirst().orElse(null);
                 if (paper != null && Citations.quoteFound(quote, paper)) gap.evidence.add(new ResearchGap.Evidence(doi, quote));
             }
             gap.title = n.path("title").asText("").trim();
@@ -134,16 +134,16 @@ class GapFinder {
             for (Insight i : p.getInsights()) {
                 if (out.size() == MAX_GAPS) return out;
                 boolean gapField = i.getField().contains("Gaps") || i.getField().equals("Future Work");
-                if (!gapField || safe(p.getDoi()).isBlank() || !Citations.quoteFound(i.getEvidence(), p)) continue;
+                if (!gapField || safe(p.getCiteKey()).isBlank() || !Citations.quoteFound(i.getEvidence(), p)) continue;
                 ResearchGap gap = new ResearchGap();
                 gap.origin = "From paper limitations";
                 gap.title = (i.getField().equals("Future Work") ? "Future work proposed in " : "Limitation of ") + safe(p.getTitle());
                 gap.statement = safe(i.getValue());
                 gap.whyItMatters = TO_WRITE;
-                gap.evidence.add(new ResearchGap.Evidence(p.getDoi(), Citations.normalize(i.getEvidence())));
+                gap.evidence.add(new ResearchGap.Evidence(p.getCiteKey(), Citations.normalize(i.getEvidence())));
                 gap.proposal.researchQuestion = gap.proposal.hypothesis = gap.proposal.method = gap.proposal.dataNeeded = gap.proposal.expectedContribution = gap.proposal.risks = TO_WRITE;
                 gap.outline.workingTitle = gap.outline.abstractText = gap.outline.introduction = gap.outline.method = gap.outline.evaluation = gap.outline.expectedResults = gap.outline.limitations = TO_WRITE;
-                gap.outline.relatedWork = "Start from " + p.getDoi() + ".";
+                gap.outline.relatedWork = "Start from " + p.getCiteKey() + ".";
                 out.add(gap);
             }
         }

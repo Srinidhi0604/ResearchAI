@@ -65,7 +65,7 @@ public class DoiContentService {
     }
     private JsonNode openAlex(String doi) throws Exception {
         String url="https://api.openalex.org/works/doi:"+doi;
-        return json.readTree(client.get().uri(URI.create(url)).retrieve().body(String.class));
+        return json.readTree(LiteratureSearchService.openAlexGet(client,url));
     }
     private String reconstruct(JsonNode index) {
         if(!index.isObject()) return "";

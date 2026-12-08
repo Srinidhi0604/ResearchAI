@@ -32,6 +32,17 @@ public class Paper {
     private String abstractText = "", conclusionText = "";
     private String conclusionLabel = "Paper Conclusion";
     public Paper() {}
+    /** What reports cite this record by: its DOI, else "pmid:N" or "nct:NCT…" from the source URL, else "lib:…" from its id (uploads). */
+    @com.fasterxml.jackson.annotation.JsonProperty(access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public String getCiteKey(){
+        if(doi!=null&&!doi.isBlank())return doi;
+        var m=java.util.regex.Pattern.compile("pubmed\\.ncbi\\.nlm\\.nih\\.gov/(\\d+)|clinicaltrials\\.gov/study/(NCT\\d+)").matcher(sourceUrl==null?"":sourceUrl);
+        if(!m.find())return "lib:"+id.replace("-","").substring(0,Math.min(8,id.replace("-","").length()));
+        return m.group(1)!=null?"pmid:"+m.group(1):"nct:"+m.group(2);
+    }
+    /** Where a reader can open this record. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public String getLink(){return doi!=null&&!doi.isBlank()?"https://doi.org/"+doi:sourceUrl==null?"":sourceUrl;}
     public Paper(String title, String authors, String year, String doi) { this.title=title; this.authors=authors; this.year=year; this.doi=doi; }
     public String getTitle(){return title;} public void setTitle(String v){title=v;}
     public String getAuthors(){return authors;} public void setAuthors(String v){authors=v;}

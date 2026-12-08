@@ -42,7 +42,7 @@ public final class ResearchMarkdown {
         }
         b.append("## References\n\n");
         for (RunReport.Reference x : r.references)
-            b.append(x.number).append(". ").append(x.authors).append(" (").append(x.year).append("). ").append(x.title).append(". ").append(x.venue).append(". https://doi.org/").append(x.doi).append("\n");
+            b.append(x.number).append(". ").append(x.authors).append(" (").append(x.year).append("). ").append(x.title).append(". ").append(x.venue).append(". ").append(!x.url.isBlank() ? x.url : x.doi.startsWith("lib:") ? "(from your library)" : "https://doi.org/" + x.doi).append("\n");
         return b.toString();
     }
 

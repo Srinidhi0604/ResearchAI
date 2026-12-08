@@ -31,6 +31,9 @@ public class ResearchRun {
     private final ReportWriter writer;
     private final GridBuilder gridBuilder;
     private final CrossPaperAnalysis crossPaper;
+    private final ChartData chartData;
+    private final java.util.function.Function<String, List<Paper>> trials;
+    public static final List<String> KINDS = List.of("research", "report", "review", "pharma");
     private final GapFinder gapFinder;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "research-run");
@@ -41,10 +44,16 @@ public class ResearchRun {
 
     @Autowired
     public ResearchRun(WorkspaceService workspace, LlmExtractionService llm) {
-        this(workspace, workspace::searchDetailed, Model.live(), llm);
+        this(workspace, workspace::searchDetailed, Model.live(), llm, ResearchRun::liveTrials);
     }
 
     public ResearchRun(WorkspaceService workspace, PaperSearch search, Model model, LlmExtractionService llm) {
+        this(workspace, search, model, llm, question -> List.of());
+    }
+
+    private ResearchRun(WorkspaceService workspace, PaperSearch search, Model model, LlmExtractionService llm, java.util.function.Function<String, List<Paper>> trials) {
+        this.trials = trials;
+        this.chartData = new ChartData(model);
         this.workspace = workspace;
         this.search = search;
         this.agent = new ResearchAgent(model);
@@ -57,11 +66,19 @@ public class ResearchRun {
     }
 
     /** Stores a queued session and runs it in the background. Unknown modes become balanced. */
-    public AgentSession start(String question, String mode) {
+    public AgentSession start(String question, String mode) { return start(question, mode, "research", false, "", ""); }
+
+    /** kind picks the page and report shape; useLibrary reports on saved papers instead of searching. */
+    public AgentSession start(String question, String mode, String kind, boolean useLibrary, String userCriteria, String userColumns) {
         if (question == null || question.isBlank()) throw new IllegalArgumentException("Enter a research question");
         AgentSession session = new AgentSession();
         session.question = question.trim();
         session.mode = MODES.contains(mode) ? mode : "balanced";
+        session.kind = KINDS.contains(kind) ? kind : "research";
+        session.useLibrary = useLibrary;
+        session.userCriteria = userCriteria == null ? "" : userCriteria;
+        session.userColumns = userColumns == null ? "" : userColumns;
+        if (useLibrary && workspace.state().library.isEmpty()) throw new IllegalArgumentException("Your library is empty. Add papers first, or turn off 'Use my library'.");
         session.response = "Queued — collecting evidence";
         session.steps.add(new RunReport.Step("gather", "Gather sources"));
         if (!session.mode.equals("fast")) {
@@ -88,18 +105,31 @@ public class ResearchRun {
     private void run(String id, String question, String mode) {
         try {
             boolean ai = !mode.equals("fast"), deep = mode.equals("deep");
-            step(id, "gather", "running", "Searching scholarly sources");
+            AgentSession owner = workspace.session(id).orElseThrow();
+            boolean structured = owner.kind.equals("review") || owner.kind.equals("pharma");
+            step(id, "gather", "running", owner.useLibrary ? "Reading your library" : "Searching scholarly sources");
             phase(id, "searching");
-            List<String> queries = ai ? agent.plan(question) : List.of(question);
+            List<String> queries = owner.useLibrary ? List.of() : ai ? agent.plan(question) : List.of(question);
             Map<String, Paper> merged = new LinkedHashMap<>();
             Set<String> messages = new LinkedHashSet<>();
+            if (owner.useLibrary) {
+                for (Paper p : workspace.state().library) merged.putIfAbsent(p.getId(), p);
+                messages.add(merged.size() + " papers from your library");
+            }
             for (String q : queries) {
                 LiteratureSearchService.Result r = search.search(q);
                 messages.addAll(r.messages());
-                for (Paper p : r.papers()) merged.putIfAbsent(p.getDoi().isBlank() ? p.getId() : p.getDoi().toLowerCase(Locale.ROOT), p);
+                for (Paper p : r.papers()) merged.putIfAbsent(p.getCiteKey().isBlank() ? p.getId() : p.getCiteKey().toLowerCase(Locale.ROOT), p);
             }
             List<Paper> results = new ArrayList<>(merged.values());
-            List<Paper> pool = ai ? agent.rank(question, results).stream().limit(deep ? 80 : 50).toList() : results.stream().limit(10).toList();
+            List<Paper> ranked = ai && !owner.useLibrary ? agent.rank(question, results).stream().limit(deep ? 80 : 50).toList() : results.stream().limit(ai ? 80 : 10).toList();
+            List<Paper> pool = new ArrayList<>(ranked);
+            if (!owner.useLibrary && (owner.kind.equals("pharma") || question.toLowerCase(Locale.ROOT).contains("trial"))) {
+                List<Paper> registered = trials.apply(question);
+                // Trials are added after ranking so registry wording cannot crowd out published papers, or be crowded out.
+                pool.addAll(registered);
+                messages.add("ClinicalTrials.gov: " + registered.size() + " registered trials");
+            }
             workspace.updateSession(id, s -> {
                 s.candidatesRetrieved = results.size();
                 s.queries = new ArrayList<>(queries);
@@ -131,11 +161,13 @@ public class ResearchRun {
             int max = deep ? 24 : 12;
             try {
                 if (pool.isEmpty()) throw new IllegalStateException("no candidates with readable text matched the question");
-                Screening.Result screened = screening.screen(question, pool, max);
+                Screening.Result screened = screening.screen(question, pool, max, owner.userCriteria, owner.kind.equals("pharma") ? 8 : 0);
                 sources = copy(screened.included());
                 criteria = screened.criteria();
                 decisions = screened.decisions();
                 note = "AI screened " + pool.size() + " candidates against " + criteria.size() + " criteria";
+                long near = decisions.stream().filter(d -> !d.missed.isBlank() && d.excludedBy.isBlank()).count();
+                if (near > 0) note += "; too few met every criterion, so " + near + " that missed exactly one were also included";
             } catch (Exception e) {
                 ResearchAgent.Screened screened = agent.screen(question, pool, max);
                 sources = copy(screened.papers());
@@ -156,7 +188,7 @@ public class ResearchRun {
             step(id, "screen", "done", kept.size() + " sources included");
 
             step(id, "extract", "running", "Capturing key metrics and findings from every paper");
-            List<RunReport.Column> columns = kept.isEmpty() ? List.of() : extraction.columns(question);
+            List<RunReport.Column> columns = kept.isEmpty() ? List.of() : structured ? extraction.structuredColumns(question, owner.userColumns) : extraction.columns(question);
             int points = extraction.extract(question, kept, columns);
             // The library keeps only the five standard fields, not this question's columns.
             for (Paper p : kept) {
@@ -176,7 +208,7 @@ public class ResearchRun {
             String response, detail = "Report ready";
             try {
                 if (kept.isEmpty()) throw new IllegalStateException("no sources passed screening");
-                report = writer.write(question, kept, columns);
+                report = structured ? writer.writeStructured(question, kept, columns) : writer.write(question, kept, columns);
                 report.retrieved = results.size();
                 report.screened = pool.size();
                 report.included = kept.size();
@@ -189,6 +221,7 @@ public class ResearchRun {
             RunAnalysis analysis = kept.isEmpty() ? null : crossPaper.analyse(question, kept);
             if (analysis != null) analysis.papersAnalysed = (int) kept.stream().filter(p -> !p.getInsights().isEmpty()).count();
             RunReport.Grid grid = kept.isEmpty() ? null : gridBuilder.build(question, kept);
+            List<RunReport.Point> chart = kept.isEmpty() ? List.of() : chartData.build(question, kept);
             RunReport written = report;
             String answer = response;
             workspace.updateSession(id, s -> {
@@ -196,6 +229,7 @@ public class ResearchRun {
                 s.response = answer;
                 s.analysis = analysis;
                 s.grid = grid;
+                s.chart = chart;
             });
             step(id, "report", "done", detail);
             phase(id, "complete");
@@ -213,6 +247,11 @@ public class ResearchRun {
             x.status = status;
             x.detail = detail;
         }));
+    }
+
+    private static List<Paper> liveTrials(String question) {
+        try { return dev.litreview.service.ExtraSources.clinicalTrials(LiteratureSearchService.terms(question), 10); }
+        catch (Exception e) { return List.of(); }
     }
 
     private static List<RunReport.Candidate> candidates(List<Paper> papers) {

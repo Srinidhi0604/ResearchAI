@@ -61,5 +61,11 @@ public class WorkspaceState {
         public List<String> queries=new ArrayList<>();
         public RunReport report;
         public RunReport.Grid grid;
+        public List<RunReport.Point> chart=new ArrayList<>();
+        /** Which page owns the run: research, report, review or pharma. */
+        public String kind="research";
+        /** Review runs: criteria and extraction columns the user wrote, one per line. */
+        public String userCriteria="", userColumns="";
+        public boolean useLibrary;
     }
 }

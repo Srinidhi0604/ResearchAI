@@ -7,7 +7,7 @@
   <script src="/agent-report.js" defer></script>
 </head>
 <body th:with="r=${run.report}">
-<div class="toolbar"><a th:href="@{/app/agent(session=${run.id})}">← Back to the run</a><button type="button" id="printButton">Save as PDF</button></div>
+<div class="toolbar"><a th:href="@{${back}(session=${run.id})}">← Back to the run</a><button type="button" id="printButton">Save as PDF</button></div>
 <main>
   <h1 th:text="${run.question}">Question</h1>
   <p><span th:text="${r.headline.text}"></span> <span class="cite" th:each="n : ${r.headline.cites}">[<a th:href="'#ref' + ${n}" th:text="${n}"></a>]</span></p>
@@ -28,12 +28,12 @@
   </div>
 
   <h2>Paper search</h2>
-  <p th:text="'We searched the local library, OpenAlex and, when needed, Crossref, and found ' + ${r.retrieved} + ' records. The ' + ${r.screened} + ' most relevant with readable text were screened. We ran these queries:'"></p>
+  <p th:text="'We found ' + ${r.retrieved} + ' records and screened ' + ${r.screened} + '. Source status: ' + ${run.retrievalSummary}"></p>
   <ul><li th:each="q : ${run.queries}" th:text="${q}"></li></ul>
 
   <th:block th:if="${!run.criteria.isEmpty()}">
     <h2>Screening</h2>
-    <p>Sources were screened on their abstracts against these criteria. A source failing any criterion was excluded; a "maybe" was kept.</p>
+    <p th:text="${run.decisions.?[missed != '' and excludedBy == ''].isEmpty()} ? 'Sources were screened on their abstracts against these criteria. A source failing any criterion was excluded; a maybe was kept.' : 'Sources were screened on their abstracts. Too few met every criterion, so some that missed exactly one were also included.'"></p>
     <ul><li th:each="c : ${run.criteria}"><b th:text="${c.name}"></b>: <span th:text="${c.question}"></span></li></ul>
   </th:block>
 
@@ -60,7 +60,7 @@
   <ol class="references">
     <li th:each="x : ${r.references}" th:id="'ref' + ${x.number}">
       <span th:text="${x.authors} + ' (' + ${x.year} + '). ' + ${x.title} + '. ' + ${x.venue}"></span>
-      <a th:href="'https://doi.org/' + ${x.doi}" th:text="'https://doi.org/' + ${x.doi}"></a>
+      <a th:if="${!x.doi.startsWith('lib:')}" th:with="u=${#strings.isEmpty(x.url)} ? 'https://doi.org/' + ${x.doi} : ${x.url}" th:href="${u}" th:text="${u}"></a><span th:if="${x.doi.startsWith('lib:')}">(from your library)</span>
     </li>
   </ol>
   <p class="disclaimer">AI-generated draft. Check every claim against the cited sources before use.</p>

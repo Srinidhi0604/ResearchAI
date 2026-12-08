@@ -68,7 +68,7 @@ public class ResearchRunCheck {
         };
         var llm = new LlmExtractionService();
         var pdf = new PdfExtractionService(llm);
-        var workspace = new WorkspaceService(new DoiService(), new DoiContentService(pdf, llm));
+        var workspace = new WorkspaceService(new DoiService(), new DoiContentService(pdf, llm), new LibraryEvents());
         PaperSearch search = q -> new LiteratureSearchService.Result(corpus(), List.of("fake search: 50 papers"));
         var run = new ResearchRun(workspace, search, fake, llm);
 
@@ -117,6 +117,19 @@ public class ResearchRunCheck {
         var fallback = wait(workspace, deep.id, true);
         require("done".equals(fallback.gapStatus) && !fallback.gaps.isEmpty() && fallback.gaps.stream().allMatch(g -> g.origin.equals("From paper limitations")), "Model failure falls back to stated limitations: " + fallback.gapNote);
         require(fallback.gapNote.contains("fake model offline"), "Fallback says why");
+        failing.clear();
+        var pharma = wait(workspace, run.start("Does exercise help adolescent depression?", "balanced", "pharma", false, "", "").id, false);
+        require("complete".equals(pharma.phase) && pharma.kind.equals("pharma") && pharma.report != null, "Pharma run writes a report: " + pharma.response);
+        require(pharma.columns.get(0).name.equals("Study Design") && pharma.columns.stream().anyMatch(c -> c.group.equals("Findings")), "Structured columns, with a fallback outcome table");
+        var findings = pharma.report.sections.stream().filter(x -> x.heading.equals("Findings")).findFirst().orElseThrow();
+        require(findings.blocks.get(0).rows.size() == pharma.sources.size() && findings.blocks.get(0).rows.get(0).cells.get(1).equals("No mention found"), "One row per source, gaps say so");
+        require(findings.blocks.stream().anyMatch(b -> b.text.contains("we didn't find mention of it in any of the " + pharma.sources.size())), "Missing outcomes are counted");
+
+        var mine = wait(workspace, run.start("Does exercise help adolescent depression?", "balanced", "review", false, "Adults: Are participants adults?", "Remission: Remission rate").id, false);
+        require(mine.criteria.size() == 1 && mine.criteria.get(0).name.equals("Adults") && mine.columns.stream().anyMatch(c -> c.name.equals("Remission")), "User criteria and columns are used");
+
+        require(mine.decisions.stream().allMatch(d -> d.missed.isEmpty()), "Review criteria are never relaxed");
+
         System.out.println("PASS: research run modes, screened count, full source copies, cross-paper DOI checks, per-paper cap, gap quote checks, proposal/outline, fallback");
         System.exit(0);
     }

@@ -46,7 +46,7 @@ class CrossPaperAnalysis {
         List<Map<String, String>> records = new ArrayList<>();
         for (Paper p : sources) {
             Map<String, String> r = new LinkedHashMap<>();
-            r.put("doi", safe(p.getDoi()));
+            r.put("doi", safe(p.getCiteKey()));
             r.put("title", safe(p.getTitle()));
             r.put("abstract", clip(p.getAbstractText(), 900));
             r.put("conclusion", clip(p.getConclusionText(), 700));
@@ -90,11 +90,11 @@ class CrossPaperAnalysis {
         RunAnalysis out = new RunAnalysis();
         for (Part part : PARTS) {
             for (Paper p : sources) {
-                if (safe(p.getDoi()).isBlank()) continue;
+                if (safe(p.getCiteKey()).isBlank()) continue;
                 p.getInsights().stream()
                         .filter(i -> part.insight().equals(i.getField()) && !safe(i.getEvidence()).isBlank())
                         .findFirst()
-                        .ifPresent(i -> part.field().apply(out).add(new RunAnalysis.Point(safe(p.getTitle()) + ": " + i.getValue(), List.of(p.getDoi()))));
+                        .ifPresent(i -> part.field().apply(out).add(new RunAnalysis.Point(safe(p.getTitle()) + ": " + i.getValue(), List.of(p.getCiteKey()))));
             }
         }
         out.note = "Per-paper findings only; cross-paper analysis unavailable (" + reason + ")";

@@ -26,9 +26,9 @@ public class RegressionCheck {
         for(Insight field:p.getInsights())require(field.getEvidence().isBlank()||p.getFullText().replaceAll("\\s+"," ").contains(field.getEvidence()),"Exact evidence: "+field.getField());
         require(p.getInsights().get(3).getEvidence().contains("limited"),"Explicit limitation");
         require(p.getInsights().get(4).getEvidence().contains("Future work"),"Explicit future work");
-        var workspace=new WorkspaceService(new DoiService(),new DoiContentService(pdf,llm));int before=workspace.state().library.size();workspace.importPapers(List.of(p));
+        var workspace=new WorkspaceService(new DoiService(),new DoiContentService(pdf,llm),new dev.litreview.service.LibraryEvents());int before=workspace.state().library.size();workspace.importPapers(List.of(p));
         require(workspace.state().library.stream().anyMatch(x->x.getId().equals(p.getId())),"DOI-less PDFs persist");
-        var reloaded=new WorkspaceService(new DoiService(),new DoiContentService(pdf,llm));require(reloaded.state().library.size()==before+1,"Library reload");
+        var reloaded=new WorkspaceService(new DoiService(),new DoiContentService(pdf,llm),new dev.litreview.service.LibraryEvents());require(reloaded.state().library.size()==before+1,"Library reload");
         Paper verified=new Paper("Title","Author","2024","10.1234/example");verified.setOriginalBibtex("@article{official,title={Title},doi={10.1234/example}}");require(new BibService().create(List.of(verified)).contains("title={Title}"),"Official BibTeX retained");
         var imports=new CorpusImportService(workspace,new DoiService(),new DoiContentService(pdf,llm));require(imports.spreadsheet(Files.readAllBytes(Path.of(args[0]))).size()==101,"All spreadsheet rows parsed");
         var report=workspace.report("Regression report");require(report.content.contains(p.getTitle()),"Report uses saved paper");

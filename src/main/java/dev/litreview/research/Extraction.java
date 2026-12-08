@@ -46,6 +46,53 @@ class Extraction {
         return out;
     }
 
+    /** Columns for the structured report: study characteristics first, then outcome tables chosen for this question. */
+    List<RunReport.Column> structuredColumns(String question, String userColumns) {
+        List<RunReport.Column> out = new ArrayList<>();
+        out.add(column("Study Design", "Type of study, for example randomized trial, retrospective cohort, mirror-image study or meta-analysis. List all that apply."));
+        out.add(column("Population", "Number of participants, diagnosis, age and setting."));
+        out.add(column("Intervention and Comparison", "What was given or compared, with dose and frequency when stated."));
+        out.add(column("Follow-up", "Length of follow-up."));
+        for (String line : safe(userColumns).split("\\R")) {
+            if (line.isBlank() || out.size() >= 12) continue;
+            int colon = line.indexOf(':');
+            String name = (colon < 0 ? line : line.substring(0, colon)).trim();
+            if (name.isBlank() || out.stream().anyMatch(c -> c.name.equalsIgnoreCase(name))) continue;
+            RunReport.Column c = column(name, colon < 0 ? name : line.substring(colon + 1).trim());
+            c.group = "Findings";
+            out.add(c);
+        }
+        if (out.size() > 4) return out;
+        try {
+            String answer = model.chat("You design data extraction tables for systematic reviews. Return JSON only.",
+                    "Name 2 or 3 outcome tables that answer this question (for example 'Relapse and Hospitalization Outcomes', 'Treatment Adherence', 'Metabolic Adverse Events'). "
+                            + "Give each table 2 or 3 columns with a short name, unique across tables, and a one sentence extraction instruction.\nQuestion: " + question,
+                    "outcome_tables", Json.object("tables", Json.array(Json.object("title", Json.STRING, "columns", Json.array(Json.object("name", Json.STRING, "instruction", Json.STRING))))), 1500);
+            int tables = 0;
+            for (JsonNode t : mapper.readTree(answer).path("tables")) {
+                String title = t.path("title").asText("").trim();
+                if (title.isBlank() || tables++ == 3) continue;
+                int added = 0;
+                for (JsonNode n : t.path("columns")) {
+                    String name = n.path("name").asText("").replace('_', ' ').trim();
+                    if (name.isBlank() || added == 3 || out.stream().anyMatch(c -> c.name.equalsIgnoreCase(name))) continue;
+                    RunReport.Column c = column(name, n.path("instruction").asText("").trim());
+                    c.group = title;
+                    out.add(c);
+                    added++;
+                }
+            }
+        } catch (Exception ignored) { /* the generic outcome table below still answers the question */ }
+        if (out.size() == 4) {
+            for (String[] fallback : new String[][] {{"Main Results", "The main numeric results relevant to the question."}, {"Safety", "Adverse events or harms reported."}}) {
+                RunReport.Column c = column(fallback[0], fallback[1]);
+                c.group = "Findings";
+                out.add(c);
+            }
+        }
+        return out;
+    }
+
     private static RunReport.Column column(String name, String instruction) {
         RunReport.Column c = new RunReport.Column();
         c.name = name;
@@ -55,8 +102,10 @@ class Extraction {
 
     /** Replaces each source's insights in place and returns the number of quote-verified data points. */
     int extract(String question, List<Paper> sources, List<RunReport.Column> columns) {
-        for (int from = 0; from < sources.size(); from += BATCH) {
-            List<Paper> batch = sources.subList(from, Math.min(from + BATCH, sources.size()));
+        // About 40 quoted values fit one answer, so wide tables take fewer papers per call.
+        int size = Math.max(1, Math.min(BATCH, 40 / Math.max(1, columns.size())));
+        for (int from = 0; from < sources.size(); from += size) {
+            List<Paper> batch = sources.subList(from, Math.min(from + size, sources.size()));
             try {
                 fill(question, batch, columns);
             } catch (Exception e) {
@@ -94,7 +143,7 @@ class Extraction {
                     }
                 if (!value.equals(NOT_REPORTED) && !Citations.quoteFound(quote, p)) value = UNVERIFIED;
                 if (value.equals(NOT_REPORTED) || value.equals(UNVERIFIED)) quote = "";
-                insights.add(new Insight(c.name, value, quote, p.getDoi()));
+                insights.add(new Insight(c.name, value, quote, p.getCiteKey()));
             }
             p.setInsights(insights);
             p.setExtractionMode("AI data extraction; quotes checked");

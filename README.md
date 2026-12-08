@@ -141,7 +141,10 @@ Request behaviour:
 | `OPENAI_API_KEY` | none | OpenAI or compatible key |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Compatible endpoint |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Model name |
-| `OPENALEX_API_KEY` | none | Sent with OpenAlex **text search only** |
+| `OPENALEX_API_KEY` | none | Sent with every OpenAlex API request; `tools/start-gemini.sh` loads it from the Keychain item `evidencelab-openalex` |
+| `OPENALEX_API_KEY_FALLBACK` | none | Used when the first key gets 429, 401 or 403; Keychain item `evidencelab-openalex-fallback` |
+| `S2_API_KEY` | none | Semantic Scholar. Without it, requests are often rate-limited and skipped; Keychain `evidencelab-s2` |
+| `NCBI_API_KEY`, `NCBI_EMAIL` | none | PubMed works without them at a lower rate; Keychain `evidencelab-ncbi`, `evidencelab-ncbi-email` |
 
 `data/ai.properties` can supply `provider`, `model` and `baseUrl` when the matching `OPENROUTER_*` or `OPENAI_*` variable is unset.
 
@@ -388,7 +391,6 @@ Found by reading the code:
 - **Routines save every result**, potentially around a thousand papers per run, without enrichment.
 - **Running a routine blocks the app** because the search happens while holding the workspace lock. Adding a DOI also holds it during network calls.
 - **Interrupted agent runs are not resumed** after a restart.
-- **`OPENALEX_API_KEY` is not sent** with semantic search or DOI lookups.
 - **Whole-state copies:** each read of the workspace deep-copies it, so a large library gets slow.
 
 Scope limits:
@@ -420,4 +422,8 @@ Scope limits:
 
 ## Library and pharma additions
 
-The library workspace is at `/app/library` and the pharma use cases are at `/industries/pharma`. Pharma example links prefill the research agent composer; users submit the question to start a run. `/pharma/trials` queries public ClinicalTrials.gov records and links to the original trials. The existing `AiProvider` chooses Gemini when `GEMINI_API_KEY` is set; these routes add no separate secret and require no Gemini key to compile. Configure the key in the receiving environment before exercising model-backed agent or duplicate-matching features. Clinical trial search and local library actions do not use that key. The current clinical-trial results are a separate discovery page and are not yet included as sources in agent reports.
+The library workspace is at `/app/library` and the pharma use cases are at `/industries/pharma`. Pharma example links prefill the research agent composer; users submit the question to start a run. `/pharma/trials` queries public ClinicalTrials.gov records and links to the original trials. The existing `AiProvider` chooses Gemini when `GEMINI_API_KEY` is set; these routes add no separate secret and require no Gemini key to compile. Configure the key in the receiving environment before exercising the model-backed features: the research agent, the library's AI duplicate scan and the AI summary on `/pharma/trials`. Plain clinical trial search and local library actions do not use that key. The current clinical-trial results are a separate discovery page and are not yet included as sources in agent reports.
+
+## Agent pages
+
+`/app/agent`, `/app/reports`, `/app/reviews` and `/app/pharma` share one shell and each lists only its own runs. Reviews and pharma runs produce a structured report: study characteristics, one table per outcome with counted findings, comparison and summary. Search covers your library, OpenAlex, Semantic Scholar, PubMed, Europe PMC and, as a fallback, Crossref. Pharma runs also search ClinicalTrials.gov. Charts plot only numbers found in a quote from their source.

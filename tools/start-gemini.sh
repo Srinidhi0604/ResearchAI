@@ -12,6 +12,15 @@ if ! GEMINI_API_KEY="$(security find-generic-password -s evidencelab-gemini -w 2
   exit 1
 fi
 export GEMINI_API_KEY
+# Optional OpenAlex key (free): security add-generic-password -s evidencelab-openalex -a "$USER" -w
+export OPENALEX_API_KEY="${OPENALEX_API_KEY:-$(security find-generic-password -s evidencelab-openalex -w 2>/dev/null || true)}"
+export OPENALEX_API_KEY_FALLBACK="${OPENALEX_API_KEY_FALLBACK:-$(security find-generic-password -s evidencelab-openalex-fallback -w 2>/dev/null || true)}"
+[ -n "$OPENALEX_API_KEY$OPENALEX_API_KEY_FALLBACK" ] || echo "No OpenAlex key; using the shared free allowance." >&2
+# Optional free source keys. Save one with: security add-generic-password -s <item> -a "$USER" -w
+for pair in S2_API_KEY:evidencelab-s2 NCBI_API_KEY:evidencelab-ncbi NCBI_EMAIL:evidencelab-ncbi-email; do
+  var="${pair%%:*}"
+  [ -n "${!var:-}" ] || export "$var=$(security find-generic-password -s "${pair#*:}" -w 2>/dev/null || true)"
+done
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}"
 
 # Check the key and model first (a free metadata call). The key goes via stdin so it never shows in `ps`.
