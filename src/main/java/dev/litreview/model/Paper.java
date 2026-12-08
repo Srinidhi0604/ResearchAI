@@ -7,7 +7,8 @@ public class Paper {
     private String id=java.util.UUID.randomUUID().toString(), fullText="", sourceUrl="", retrievalStatus="Not retrieved", extractionMode="", originalBibtex="";
     private boolean metadataVerified=false;
     private String requestedTitle="", citationWarning="";
-    private String requestedDoi="";
+    private String requestedDoi="", zoteroKey="";
+    public String getZoteroKey(){return zoteroKey;} public void setZoteroKey(String value){zoteroKey=value==null?"":value;}
     private String venue="", openAccessUrl="";
     private int citedBy=0;
     public String getVenue(){return venue;} public void setVenue(String v){venue=v==null?"":v;}
@@ -25,6 +26,8 @@ public class Paper {
     public boolean isMetadataVerified(){return metadataVerified;} public void setMetadataVerified(boolean v){metadataVerified=v;}
     private String title = "Untitled paper", authors = "Unknown authors", year = "—", doi = "";
     private List<Insight> insights = new ArrayList<>();
+    private List<String> tags = new ArrayList<>();
+    public List<String> getTags(){return tags;} public void setTags(List<String> v){tags=v==null?new ArrayList<>():v;}
     private String sourceFile = "";
     private String abstractText = "", conclusionText = "";
     private String conclusionLabel = "Paper Conclusion";

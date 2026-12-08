@@ -17,6 +17,7 @@ public class WorkspaceController {
     public String page(@RequestParam(name="q",required=false) String q,Model model,jakarta.servlet.http.HttpServletRequest request){
         String path=request.getRequestURI();String view=path.equals("/")?"workspace":path.substring(1);
         if(path.equals("/agent"))return "redirect:/app/agent";
+        if(path.equals("/library"))return "redirect:/app/library";
         model.addAttribute("view",view);model.addAttribute("state",workspace.state());model.addAttribute("query",q==null?"":q);
         List<Paper> results=path.equals("/search")&&q!=null&&!q.isBlank()?workspace.search(q):List.of();
         model.addAttribute("total",results.size());

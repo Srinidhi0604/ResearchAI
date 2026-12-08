@@ -417,3 +417,7 @@ Scope limits:
 - [CORPUS_VALIDATION.md](CORPUS_VALIDATION.md): per-paper results for the test corpus
 - [ELICIT_AUDIT.md](ELICIT_AUDIT.md): comparison notes
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): third-party notices
+
+## Library and pharma additions
+
+The library workspace is at `/app/library` and the pharma use cases are at `/industries/pharma`. Pharma example links prefill the research agent composer; users submit the question to start a run. `/pharma/trials` queries public ClinicalTrials.gov records and links to the original trials. The existing `AiProvider` chooses Gemini when `GEMINI_API_KEY` is set; these routes add no separate secret and require no Gemini key to compile. Configure the key in the receiving environment before exercising model-backed agent or duplicate-matching features. Clinical trial search and local library actions do not use that key. The current clinical-trial results are a separate discovery page and are not yet included as sources in agent reports.

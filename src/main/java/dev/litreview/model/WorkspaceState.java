@@ -4,6 +4,24 @@ import java.util.*;
 
 public class WorkspaceState {
     public List<Paper> library = new ArrayList<>();
+    public List<Paper> deletedPapers = new ArrayList<>();
+    public List<LibraryCollection> collections = new ArrayList<>();
+    public List<String> ignoredDuplicatePairs = new ArrayList<>();
+    public List<LibraryComment> libraryComments = new ArrayList<>();
+    public List<DuplicateDecision> duplicateDecisions = new ArrayList<>();
+    public String institutionResolver = "";
+    public static class LibraryCollection {
+        public String id=UUID.randomUUID().toString(), name="";
+        public String shareToken = "";
+        public List<String> paperIds=new ArrayList<>();
+    }
+    public static class LibraryComment {
+        public String id=UUID.randomUUID().toString(), collectionId="", paperId="", author="", text="", created=java.time.Instant.now().toString();
+    }
+    public static class DuplicateDecision {
+        public String firstId="", secondId="", reason="", method="";
+        public boolean duplicate;
+    }
     public List<ResearchReport> reports = new ArrayList<>();
     public List<SystematicReview> reviews = new ArrayList<>();
     public List<ResearchRoutine> routines = new ArrayList<>();
@@ -16,6 +34,7 @@ public class WorkspaceState {
     }
     public static class SystematicReview {
         public String id=UUID.randomUUID().toString(), title="", question="", criteria="", created=java.time.LocalDateTime.now().toString();
+        public List<String> paperIds=new ArrayList<>();
         public Map<String,String> decisions=new LinkedHashMap<>();
         public Map<String,String> reasons=new LinkedHashMap<>();
     }
