@@ -43,7 +43,21 @@ public class RegressionCheck {
         require(controller.bib(newSession).getBody().contains("@article"),"BibTeX in new session");
         ByteArrayOutputStream blank=new ByteArrayOutputStream();try(var doc=new PDDocument()){doc.addPage(new PDPage());doc.save(blank);}
         boolean needsOcr=false;try{pdf.process(new Paper(),blank.toByteArray(),"scan.pdf");}catch(IOException e){needsOcr=e.getMessage().contains("OCR");}require(needsOcr,"Scanned PDF gets actionable OCR status");
-        System.out.println("PASS: PDF sections, five evidence fields, limitations/future work, DOI-less persistence, reload, official BibTeX, 101-row import");
+        // Retrying a paper with no conclusion must add what is missing without discarding stored data.
+        Paper kept=new Paper("My corrected title","Author","2024","10.1234/retry");kept.setFullText("Stored full text from my PDF.");kept.setAbstractText("Stored abstract.");kept.setMetadataVerified(true);
+        kept.setInsights(new ArrayList<>(List.of(new Insight("Abstract Focus","Reviewer note","Stored abstract.",kept.getDoi()))));workspace.importPapers(List.of(kept));
+        var offlineDois=new DoiService(){@Override public List<Paper> fetch(String doi){return List.of();}@Override public Paper exactTitle(String title){return null;}};
+        var offlineContent=new DoiContentService(pdf,llm){@Override public void enrich(Paper x){x.setAbstractText("Fetched abstract.");x.setFullText("Fetched full text.");x.setConclusionText("Fetched conclusion.");}};
+        new CorpusImportService(workspace,offlineDois,offlineContent).retry();
+        Paper after=null;for(int i=0;i<100;i++){after=workspace.state().library.stream().filter(x->x.getDoi().equals("10.1234/retry")).findFirst().orElseThrow();if(!after.getConclusionText().isBlank())break;Thread.sleep(50);}
+        require(after.getConclusionText().equals("Fetched conclusion."),"Retry fills the missing conclusion");
+        require(after.getId().equals(kept.getId()),"Retry keeps the paper id");
+        require(after.getTitle().equals("My corrected title"),"Retry keeps the title");
+        require(after.getFullText().equals("Stored full text from my PDF."),"Retry keeps full text");
+        require(after.getAbstractText().equals("Stored abstract."),"Retry keeps the abstract");
+        require(after.getInsights().size()==1&&after.getInsights().get(0).getValue().equals("Reviewer note"),"Retry keeps findings");
+        System.out.println("PASS: PDF sections, five evidence fields, limitations/future work, DOI-less persistence, reload, official BibTeX, 101-row import, retry keeps stored data");
+        System.exit(0); // retry starts non-daemon worker threads
     }
     static jakarta.servlet.http.HttpSession session(){var data=new HashMap<String,Object>();return (jakarta.servlet.http.HttpSession)java.lang.reflect.Proxy.newProxyInstance(RegressionCheck.class.getClassLoader(),new Class[]{jakarta.servlet.http.HttpSession.class},(proxy,method,args)->{switch(method.getName()){case "getAttribute":return data.get(args[0]);case "setAttribute":data.put((String)args[0],args[1]);return null;case "removeAttribute":return data.remove(args[0]);default:return null;}});}
 }

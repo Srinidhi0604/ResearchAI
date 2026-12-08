@@ -34,6 +34,12 @@ public class MarketingController {
         if(feature==null)return "redirect:/";
         model.addAttribute("feature",feature);common(model);
         model.addAttribute("savedPapers",workspace.state().library);
+        if(slug.equals("search")){
+            List<dev.litreview.model.Paper> library=List.copyOf(workspace.state().library);
+            model.addAttribute("demoPapers",library.subList(0,Math.min(5,library.size())));
+            model.addAttribute("librarySize",library.size());
+            return "solution-search";
+        }
         model.addAttribute("panels",switch(slug){
             case "research-agent" -> List.of(new Panel("Work through your toughest questions","Start with a question and follow the relevant literature. Keep the papers you discover available for the next step.","A research session",List.of("Ask a focused research question","Discover relevant scholarly papers","Inspect titles and verified DOIs")),new Panel("Make the source of each finding visible","Review source excerpts, check context and correct extracted fields before using the results.","From paper to evidence",List.of("Upload the original PDF","Read supporting text snippets","Correct and export the evidence table")),new Panel("Build on your work over time","Your saved library carries sources into reports, reviews and future research sessions.","Your research workspace",List.of("Library","Research reports","Systematic reviews")));
             case "reports" -> List.of(new Panel("Start with a research question","Gather relevant papers in your library, then create a report that brings their evidence together.","Research report",List.of("Question and source list","Abstracts and conclusions","Extracted findings")),new Panel("Keep control of the evidence","Inspect the source text and correct extractions. Reports currently assemble the findings in your saved library.","Review before sharing",List.of("Read the original sources","Check gaps and limitations","Export the comparison table")));

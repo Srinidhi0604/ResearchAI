@@ -8,8 +8,8 @@ Reviewed public Elicit navigation and representative pages on 7 December 2026: [
 | Industry pages | Pharma, medtech, consumer goods, policy, academia, each with live search links | Domain-specific data sources and workflows |
 | Literature search | OpenAlex search, DOI save | Broader sources, filters, relevance ranking |
 | Library | Local saved papers | Collections, robust file storage, import integrations |
-| Research agent | Local evidence discovery plus optional Feynman/Ollama source-grounded brief, checked DOI citations and source cards | Full upstream deep-research workflows, broader retrieval and evaluation |
-| Reports | Evidence assembly | Long-form cited synthesis and document export |
+| Research agent | Planned multi-query search, model screening and a Gemini (or OpenRouter/Ollama) source-grounded brief, checked DOI citations and source cards | Full upstream deep-research workflows, broader retrieval and evaluation |
+| Reports | Four-step research report with screening criteria, extraction table, flow diagram, numbered references and browser PDF | Full-text retrieval for most sources, claim-level checking, report chat |
 | Systematic reviews | Criteria, manual screening, evidence table | Dual review, conflict resolution, PRISMA export, validation |
 | Routines | Scheduled literature query while server is running | Durable queue, notifications and updates to reports |
 | AI for Pharma landscape | Intro linking to search/library/reviews | Curated company database, org chart, table filters, summary, news |

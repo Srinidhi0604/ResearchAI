@@ -17,13 +17,17 @@ with zipfile.ZipFile(root / 'target/literature-review-0.1.0.jar') as archive:
 classes = root / '.codex-review/regression'
 classes.mkdir(exist_ok=True)
 classpath = os.pathsep.join([str(root / 'target/classes'), str(libs / '*'), str(classes)])
-subprocess.run(['javac', '-cp', classpath, '-d', str(classes), str(root / 'tools/RegressionCheck.java'), str(root / 'tools/EvidenceGuardCheck.java')], check=True)
+subprocess.run(['javac', '-cp', classpath, '-d', str(classes), str(root / 'tools/RegressionCheck.java'), str(root / 'tools/EvidenceGuardCheck.java'), str(root / 'tools/AiUsageGuardCheck.java'), str(root / 'tools/ResearchRunCheck.java')], check=True)
+subprocess.run(['java', '-cp', classpath, 'AiUsageGuardCheck'], check=True)
 with tempfile.TemporaryDirectory(prefix='evidencelab-regression-') as work:
     env = dict(os.environ)
+    env.pop('GEMINI_API_KEY', None)
     env.pop('OPENAI_API_KEY', None)
     env.pop('OPENAI_BASE_URL', None)
     env.pop('OPENROUTER_API_KEY', None)
     env['OPENROUTER_PROVIDER'] = 'local'
+    with tempfile.TemporaryDirectory(prefix='evidencelab-research-') as research_work:
+        subprocess.run(['java', '-cp', classpath, 'ResearchRunCheck'], cwd=research_work, env=env, check=True)
     subprocess.run(['java', '-cp', classpath, 'RegressionCheck', str(root / 'data/test-corpus/research_papers_combined.xlsx')], cwd=work, env=env, check=True)
 
 class FakeModel(BaseHTTPRequestHandler):

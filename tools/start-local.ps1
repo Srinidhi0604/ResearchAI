@@ -7,8 +7,6 @@ $env:OLLAMA_VULKAN='1'
 $env:OLLAMA_NO_CLOUD='true'
 $env:OLLAMA_CONTEXT_LENGTH='8192'
 $env:OLLAMA_MODELS=Join-Path $projectDir 'data\ollama-models'
-$env:FEYNMAN_TELEMETRY='off'
-$env:FEYNMAN_HOME=Join-Path $projectDir 'data\feynman-home'
 $env:OPENAI_BASE_URL='http://127.0.0.1:11434/v1'
 $env:OPENAI_MODEL=$Model
 try{Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 2 | Out-Null}catch{

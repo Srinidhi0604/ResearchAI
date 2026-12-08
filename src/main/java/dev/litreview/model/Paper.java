@@ -8,6 +8,11 @@ public class Paper {
     private boolean metadataVerified=false;
     private String requestedTitle="", citationWarning="";
     private String requestedDoi="";
+    private String venue="", openAccessUrl="";
+    private int citedBy=0;
+    public String getVenue(){return venue;} public void setVenue(String v){venue=v==null?"":v;}
+    public String getOpenAccessUrl(){return openAccessUrl;} public void setOpenAccessUrl(String v){openAccessUrl=v==null?"":v;}
+    public int getCitedBy(){return citedBy;} public void setCitedBy(int v){citedBy=v;}
     public String getRequestedDoi(){return requestedDoi;} public void setRequestedDoi(String v){requestedDoi=v;}
     public String getRequestedTitle(){return requestedTitle;} public void setRequestedTitle(String v){requestedTitle=v;}
     public String getCitationWarning(){return citationWarning;} public void setCitationWarning(String v){citationWarning=v;}

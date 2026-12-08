@@ -35,22 +35,51 @@ public class CorpusImportService {
     private Document xml(byte[] bytes)throws Exception{var f=DocumentBuilderFactory.newInstance();f.setFeature("http://apache.org/xml/features/disallow-doctype-decl",true);f.setFeature("http://xml.org/sax/features/external-general-entities",false);f.setFeature("http://xml.org/sax/features/external-parameter-entities",false);return f.newDocumentBuilder().parse(new ByteArrayInputStream(bytes));}
     public int start(List<Seed> seeds){
         if(seeds.size()>500)throw new IllegalArgumentException("Import at most 500 papers at a time");
-        for(Seed seed:seeds){Paper p=new Paper(seed.title(),"Unknown authors",seed.year(),seed.doi());p.setRequestedTitle(seed.title());p.setSourceUrl(seed.sourceUrl());p.setRetrievalStatus("Queued");workspace.importPapers(List.of(p));workers.submit(()->retrieve(p));}return seeds.size();
+        for(Seed seed:seeds){
+            Paper p=saved(x->x.getDoi().equalsIgnoreCase(seed.doi()));
+            if(p==null){p=new Paper(seed.title(),"Unknown authors",seed.year(),seed.doi());p.setRequestedTitle(seed.title());}
+            if(p.getSourceUrl().isBlank())p.setSourceUrl(seed.sourceUrl());
+            p.setRetrievalStatus("Queued");workspace.importPapers(List.of(p));Paper queued=p;workers.submit(()->retrieve(queued));
+        }
+        return seeds.size();
     }
-    private void retrieve(Paper p){
-        try{p.setRetrievalStatus("Retrieving metadata and full text");workspace.importPapers(List.of(p));var found=doi.fetch(p.getDoi());
+    /** Retrieval writes into a blank paper first, so it can never overwrite saved text, findings or an uploaded PDF. */
+    private void retrieve(Paper stored){
+        stored.setRetrievalStatus("Retrieving metadata and full text");workspace.importPapers(List.of(stored));
+        Paper p=new Paper(stored.getTitle(),stored.getAuthors(),stored.getYear(),stored.getDoi());
+        p.setRequestedTitle(stored.getRequestedTitle());p.setSourceUrl(stored.getSourceUrl());p.setInsights(new ArrayList<>(stored.getInsights()));
+        try{var found=doi.fetch(p.getDoi());
             if(found.isEmpty()||!found.get(0).isMetadataVerified()){Paper exact=doi.exactTitle(p.getRequestedTitle().isBlank()?p.getTitle():p.getRequestedTitle());if(exact!=null){p.setRequestedDoi(p.getDoi());p.setDoi(exact.getDoi());p.setCitationWarning("DOI corrected from "+p.getRequestedDoi()+" using an exact title match in Crossref. Confirm this correction.");found=List.of(exact);}}
             if(!found.isEmpty()&&found.get(0).isMetadataVerified()){Paper verified=found.get(0);p.setTitle(verified.getTitle());p.setAuthors(verified.getAuthors());p.setYear(verified.getYear());p.setMetadataVerified(true);p.setOriginalBibtex(verified.getOriginalBibtex());
                 if(titleOverlap(p.getRequestedTitle(),p.getTitle())<0.4)p.setCitationWarning("Supplied title differs substantially from the DOI record. Confirm the intended paper before using this evidence.");}
             content.enrich(p);
-            if(!p.isMetadataVerified())p.setRetrievalStatus("DOI metadata could not be verified; "+p.getRetrievalStatus());
         }catch(Exception e){p.setRetrievalStatus("Retrieval failed; upload PDF or retry");}
-        finally{workspace.importPapers(List.of(p));}
+        fillMissing(stored.getId(),p);
+    }
+    private Paper saved(java.util.function.Predicate<Paper> match){return workspace.state().library.stream().filter(match).findFirst().orElse(null);}
+    private void fillMissing(String id,Paper found){
+        Paper s=saved(x->x.getId().equals(id));if(s==null)return;// removed while retrieving
+        if(!s.isMetadataVerified()&&found.isMetadataVerified()){s.setTitle(found.getTitle());s.setAuthors(found.getAuthors());s.setYear(found.getYear());s.setDoi(found.getDoi());s.setOriginalBibtex(found.getOriginalBibtex());s.setRequestedDoi(found.getRequestedDoi());s.setCitationWarning(found.getCitationWarning());s.setMetadataVerified(true);}
+        boolean newText=s.getFullText().isBlank()&&!found.getFullText().isBlank();
+        if(newText){s.setFullText(found.getFullText());s.setSourceFile(found.getSourceFile());}
+        if(s.getAbstractText().isBlank())s.setAbstractText(found.getAbstractText());
+        if(s.getConclusionText().isBlank()&&!found.getConclusionText().isBlank()){s.setConclusionText(found.getConclusionText());s.setConclusionLabel(found.getConclusionLabel());}
+        if(s.getInsights().isEmpty()){s.setInsights(found.getInsights());s.setExtractionMode(found.getExtractionMode());}
+        if(s.getSourceUrl().isBlank())s.setSourceUrl(found.getSourceUrl());
+        keepPdf(found.getId(),id,newText);
+        String status=!s.getConclusionText().isBlank()?"Full text and conclusion available":found.getRetrievalStatus().startsWith("Retrieval failed")?found.getRetrievalStatus():!s.getAbstractText().isBlank()?"Abstract available; upload PDF for conclusion":"Metadata only; upload source PDF";
+        s.setRetrievalStatus(s.isMetadataVerified()?status:"DOI metadata could not be verified; "+status);
+        workspace.importPapers(List.of(s));
+    }
+    /** A downloaded PDF follows the saved paper only when its text was used and no PDF is stored yet. */
+    private void keepPdf(String from,String to,boolean used){
+        var source=java.nio.file.Path.of("data","pdfs",from+".pdf");var target=java.nio.file.Path.of("data","pdfs",to+".pdf");
+        try{if(!java.nio.file.Files.exists(source))return;if(used&&!java.nio.file.Files.exists(target))java.nio.file.Files.move(source,target);else java.nio.file.Files.delete(source);}catch(IOException ignored){}
     }
     private double titleOverlap(String a,String b){Set<String>x=new HashSet<>(Arrays.asList(a.toLowerCase(Locale.ROOT).split("\\W+"))),y=new HashSet<>(Arrays.asList(b.toLowerCase(Locale.ROOT).split("\\W+")));Set<String>stop=Set.of("a","an","and","the","for","of","in","with","to","using");x.removeAll(stop);y.removeAll(stop);int size=Math.min(x.size(),y.size());x.retainAll(y);return size==0?1:(double)x.size()/size;}
     public void publishers(){for(Paper p:workspace.state().library){if(!p.isMetadataVerified()||!p.getConclusionText().isBlank()||p.getSourceUrl().isBlank())continue;workers.submit(()->{try{p.setRetrievalStatus("Retrieving publisher full text");workspace.importPapers(List.of(p));content.publisherFullText(p);}catch(Exception ignored){}finally{p.setRetrievalStatus(p.getConclusionText().isBlank()?(p.getAbstractText().isBlank()?"Metadata only; upload source PDF":"Abstract available; upload PDF for conclusion"):"Full text and conclusion available");workspace.importPapers(List.of(p));}});}}
     public void extract(String id){
-          if(!llm.configured())throw new IllegalStateException("Configure an AI provider before extraction. For OpenRouter, set OPENROUTER_API_KEY and restart with tools/start-openrouter.ps1.");
+          if(!llm.configured())throw new IllegalStateException("Configure an AI provider before extraction: store your Gemini key and start with tools/start-gemini.sh (see README).");
         for(Paper p:workspace.state().library){if(id!=null&&!id.equals(p.getId()))continue;if(p.getAbstractText().isBlank()&&p.getFullText().isBlank())continue;
             p.setExtractionMode("Queued AI extraction");workspace.importPapers(List.of(p));
              extractionWorker.submit(()->{p.setExtractionMode("Extracting with AI");workspace.importPapers(List.of(p));try{

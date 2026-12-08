@@ -1,7 +1,6 @@
 target/
 .codex-review/
 data/
-tools/feynman/node_modules/
-tools/feynman-runtime/node_modules/
 tools/ollama/
 .env
+graphify-out/

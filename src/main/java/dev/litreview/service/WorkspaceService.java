@@ -28,7 +28,7 @@ public class WorkspaceService {
     private List<String> searchMessages=List.of();
     public synchronized List<String> searchMessages(){return searchMessages;}
     public List<Paper> search(String query){return searchDetailed(query).papers();}
-    private LiteratureSearchService.Result searchDetailed(String query){var result=searches.search(query,state().library);synchronized(this){searchMessages=result.messages();state.searches++;save();}return result;}
+    public LiteratureSearchService.Result searchDetailed(String query){var result=searches.search(query,state().library);synchronized(this){searchMessages=result.messages();state.searches++;save();}return result;}
     public synchronized boolean add(String doi) {
         if(doi==null||doi.isBlank())return false;
         doi=doi.replaceFirst("(?i)^https?://doi.org/","");
@@ -55,33 +55,14 @@ public class WorkspaceService {
     public synchronized WorkspaceState.ResearchRoutine routine(String name,String query,String frequency){WorkspaceState.ResearchRoutine r=new WorkspaceState.ResearchRoutine();r.name=name;r.query=query;r.frequency=frequency;state.routines.add(0,r);save();return r;}
     public synchronized void toggleRoutine(String id){state.routines.stream().filter(r->r.id.equals(id)).findFirst().ifPresent(r->{r.enabled=!r.enabled;save();});}
     public synchronized void runRoutine(String id){state.routines.stream().filter(r->r.id.equals(id)).findFirst().ifPresent(r->{List<Paper> results=search(r.query);int added=0;for(Paper p:results){if(state.library.stream().noneMatch(old->old.getDoi().equalsIgnoreCase(p.getDoi()))){state.library.add(p);added++;}}r.lastRun=LocalDateTime.now().toString();r.lastResult=results.size()+" papers found; "+added+" new papers saved";save();});}
-    private final FeynmanAgentService feynman=new FeynmanAgentService();
-    private final java.util.concurrent.ExecutorService agentWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
-    public WorkspaceState.AgentSession ask(String question){return ask(question,"evidence");}
-    public WorkspaceState.AgentSession ask(String question,String engine){return ask(question,engine,"balanced");}
-    public WorkspaceState.AgentSession ask(String question,String engine,String mode){
-        if(question==null||question.isBlank())throw new IllegalArgumentException("Enter a research question");
-        WorkspaceState.AgentSession a=new WorkspaceState.AgentSession();a.question=question.trim();a.response="Queued — collecting evidence";a.mode=Set.of("fast","balanced","deep").contains(mode)?mode:"balanced";
-        synchronized(this){state.sessions.add(0,a);save();}
-        agentWorker.submit(()->{try{
-            updateAgentPhase(a,"searching");
-            LiteratureSearchService.Result searchResult=searchDetailed(question);List<Paper> results=searchResult.papers();
-            int maxSources=a.mode.equals("fast")?12:a.mode.equals("deep")?40:24;
-            List<Paper> used=engine.equals("feynman")?feynman.sources(question,results,maxSources):results.stream().limit(10).toList();
-            synchronized(this){a.candidatesRetrieved=results.size();a.sourcesScreened=results.size();a.sourcesSelected=used.size();a.retrievalSummary=String.join("; ",searchResult.messages())+"; locally screened "+results.size()+" candidates and selected "+used.size()+" for source-grounded synthesis";a.sources=used.stream().map(p->{Paper copy=new Paper(p.getTitle(),p.getAuthors(),p.getYear(),p.getDoi());copy.setId(p.getId());copy.setAbstractText(p.getAbstractText());copy.setFullText(p.getFullText());copy.setConclusionText(p.getConclusionText());copy.setConclusionLabel(p.getConclusionLabel());copy.setRetrievalStatus(p.getRetrievalStatus());copy.setMetadataVerified(p.isMetadataVerified());copy.setSourceFile(p.getSourceFile());copy.setSourceUrl(p.getSourceUrl());copy.setInsights(new ArrayList<>(p.getInsights()));return copy;}).toList();a.phase="reading";save();}
-            String response;
-            if(engine.equals("feynman")){updateAgentPhase(a,"drafting");response=feynman.research(a.id,question,results,maxSources);}
-            else{StringBuilder b=new StringBuilder("Evidence brief — source excerpts, not an AI synthesis\n\n");
-                if(results.isEmpty())b.append("No matching evidence found. Check search provider status or upload papers.");
-                int i=0;for(Paper p:results.stream().limit(10).toList()){b.append("[").append(++i).append("] ").append(p.getTitle()).append(" (").append(p.getYear()).append(")\nDOI: ").append(p.getDoi()).append("\n");
-                    if(!p.getAbstractText().isBlank())b.append("Abstract excerpt: ").append(p.getAbstractText().substring(0,Math.min(1100,p.getAbstractText().length()))).append("\n");
-                    if(!p.getConclusionText().isBlank())b.append("Conclusion excerpt: ").append(p.getConclusionText().substring(0,Math.min(1100,p.getConclusionText().length()))).append("\n");
-                    for(var insight:p.getInsights())if((insight.getField().contains("Gaps")||insight.getField().equals("Future Work"))&&!insight.getEvidence().isBlank())b.append(insight.getField()).append(": ").append(insight.getEvidence()).append("\n");b.append("\n");}
-                b.append("Provider status: ").append(String.join("; ",searchMessages()));response=b.toString();}
-            synchronized(this){a.response=response;a.phase="complete";save();}
-        }catch(Exception e){synchronized(this){a.response="Research failed: "+e.getMessage();a.phase="failed";save();}}});return a;
-    }
-    private synchronized void updateAgentPhase(WorkspaceState.AgentSession session,String phase){session.phase=phase;save();}
+    /** Adds a new research session at the top of the list. */
+    public synchronized void addSession(WorkspaceState.AgentSession session){state.sessions.add(0,session);save();}
+    /** Applies a change to a stored session and saves it in one step. Returns false when the session no longer exists. */
+    public synchronized boolean updateSession(String id,java.util.function.Consumer<WorkspaceState.AgentSession> change){for(var s:state.sessions)if(s.id.equals(id)){change.accept(s);save();return true;}return false;}
+    /** A copy of one session, if it exists. */
+    public synchronized Optional<WorkspaceState.AgentSession> session(String id){return state.sessions.stream().filter(s->s.id.equals(id)).findFirst().map(s->mapper.convertValue(s,WorkspaceState.AgentSession.class));}
+    /** Stores findings on a library paper only if it still has none, so newer findings and reviewer edits are never overwritten. */
+    public synchronized void setInsightsIfMissing(String paperId,List<Insight> insights,String mode){for(Paper p:state.library)if(p.getId().equals(paperId)&&p.getInsights().isEmpty()){p.setInsights(new ArrayList<>(insights));p.setExtractionMode(mode);state.extractions=state.library.stream().filter(x->!x.getInsights().isEmpty()).count();save();return;}}
     public synchronized void removeSession(String id){if(state.sessions.removeIf(session->session.id.equals(id)))save();}
     public synchronized void addMember(String name){if(name!=null&&!name.isBlank()&&!state.teamMembers.contains(name.trim())){state.teamMembers.add(name.trim());save();}}
     public synchronized void removeMember(String name){state.teamMembers.remove(name);save();}

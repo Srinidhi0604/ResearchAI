@@ -29,5 +29,18 @@ public class WorkspaceState {
         public int candidatesRetrieved, sourcesScreened, sourcesSelected;
         public boolean viewOnly=false;
         public List<Paper> sources=new ArrayList<>();
+        public RunAnalysis analysis;
+        /** none, queued, running, done or failed; gapNote says why it failed or how the gaps were made. */
+        public String gapStatus="none", gapNote="";
+        public List<ResearchGap> gaps=new ArrayList<>();
+        public List<RunReport.Step> steps=new ArrayList<>();
+        public List<RunReport.Candidate> candidates=new ArrayList<>();
+        public List<RunReport.Criterion> criteria=new ArrayList<>();
+        public List<RunReport.Decision> decisions=new ArrayList<>();
+        public List<RunReport.Column> columns=new ArrayList<>();
+        public int dataPoints;
+        public List<String> queries=new ArrayList<>();
+        public RunReport report;
+        public RunReport.Grid grid;
     }
 }

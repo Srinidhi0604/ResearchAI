@@ -47,7 +47,7 @@ public class LiteratureSearchService {
 
         if(papers.size()-localCount<5)try{
             JsonNode works=json.readTree(client.get().uri(URI.create("https://api.crossref.org/works?query.bibliographic="+URLEncoder.encode(query,StandardCharsets.UTF_8)+"&rows=20")).retrieve().body(String.class)).path("message").path("items");
-            int count=0;for(JsonNode w:works){String doi=w.path("DOI").asText("");if(doi.isBlank())continue;List<String>a=new ArrayList<>();w.path("author").forEach(n->a.add((n.path("given").asText("")+" "+n.path("family").asText("")).trim()));Paper p=new Paper(w.path("title").path(0).asText("Untitled"),String.join(" and ",a),w.path("published").path("date-parts").path(0).path(0).asText(""),doi);p.setMetadataVerified(true);p.setAbstractText(org.jsoup.Jsoup.parse(w.path("abstract").asText("")).text());p.setRetrievalStatus("Crossref text candidate");papers.putIfAbsent(key(p),p);count++;}messages.add("Crossref fallback: "+count+" additional records");
+            int count=0;for(JsonNode w:works){String doi=w.path("DOI").asText("");if(doi.isBlank())continue;List<String>a=new ArrayList<>();w.path("author").forEach(n->a.add((n.path("given").asText("")+" "+n.path("family").asText("")).trim()));Paper p=new Paper(w.path("title").path(0).asText("Untitled"),String.join(" and ",a),w.path("published").path("date-parts").path(0).path(0).asText(""),doi);p.setMetadataVerified(true);p.setAbstractText(org.jsoup.Jsoup.parse(w.path("abstract").asText("")).text());p.setRetrievalStatus("Crossref text candidate");p.setVenue(w.path("container-title").path(0).asText(""));p.setCitedBy(w.path("is-referenced-by-count").asInt(0));papers.putIfAbsent(key(p),p);count++;}messages.add("Crossref fallback: "+count+" additional records");
         }catch(Exception e){messages.add("Crossref unavailable; local and OpenAlex candidates remain searchable.");}
 
         List<Paper> ranked=papers.values().stream().sorted(Comparator.comparingDouble((Paper p)->score(p,query)+ (p.getRetrievalStatus().startsWith("OpenAlex semantic")?6:0)).reversed()).toList();
@@ -60,7 +60,11 @@ public class LiteratureSearchService {
         List<String> authors=new ArrayList<>();work.path("authorships").forEach(a->authors.add(a.path("author").path("display_name").asText()));
         Paper p=new Paper(work.path("title").asText(),String.join(" and ",authors),work.path("publication_year").asText(),doi);p.setMetadataVerified(true);p.setSourceUrl(work.path("primary_location").path("landing_page_url").asText(""));
         TreeMap<Integer,String> words=new TreeMap<>();work.path("abstract_inverted_index").fields().forEachRemaining(e->e.getValue().forEach(pos->words.put(pos.asInt(),e.getKey())));p.setAbstractText(String.join(" ",words.values()));p.setRetrievalStatus(status);
+        p.setVenue(work.path("primary_location").path("source").path("display_name").asText(""));p.setCitedBy(work.path("cited_by_count").asInt(0));p.setOpenAccessUrl(work.path("open_access").path("oa_url").asText(""));
         String k=key(p);Paper existing=papers.get(k);if(existing==null){papers.put(k,p);return true;}
+        if(existing.getVenue().isBlank())existing.setVenue(p.getVenue());
+        if(existing.getCitedBy()==0)existing.setCitedBy(p.getCitedBy());
+        if(existing.getOpenAccessUrl().isBlank())existing.setOpenAccessUrl(p.getOpenAccessUrl());
         if(existing.getAbstractText().isBlank()&&!p.getAbstractText().isBlank())existing.setAbstractText(p.getAbstractText());
         if(existing.getTitle().isBlank()||existing.getTitle().equals("Untitled paper"))existing.setTitle(p.getTitle());
         if(existing.getRetrievalStatus().contains("semantic"))existing.setRetrievalStatus("OpenAlex semantic and text candidate");

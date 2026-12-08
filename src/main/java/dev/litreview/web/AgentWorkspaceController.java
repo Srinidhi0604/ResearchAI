@@ -2,6 +2,8 @@ package dev.litreview.web;
 
 import dev.litreview.model.Paper;
 import dev.litreview.model.WorkspaceState;
+import dev.litreview.research.ResearchMarkdown;
+import dev.litreview.research.ResearchRun;
 import dev.litreview.service.BibService;
 import dev.litreview.service.DoiService;
 import dev.litreview.service.PdfExtractionService;
@@ -21,9 +23,11 @@ public class AgentWorkspaceController {
     private final PdfExtractionService pdf;
     private final BibService bib;
     private final DoiService dois;
-    public AgentWorkspaceController(WorkspaceService workspace,PdfExtractionService pdf,BibService bib,DoiService dois){this.workspace=workspace;this.pdf=pdf;this.bib=bib;this.dois=dois;}
+    private final ResearchRun research;
+    public AgentWorkspaceController(WorkspaceService workspace,PdfExtractionService pdf,BibService bib,DoiService dois,ResearchRun research){this.workspace=workspace;this.pdf=pdf;this.bib=bib;this.dois=dois;this.research=research;}
 
     @GetMapping("/app/agent") public String page(){return "agent-workspace";}
+    @GetMapping("/app/agent/{id}/report") public String print(@PathVariable String id,org.springframework.ui.Model model){var s=find(id);if(s.report==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"This run has no report to print");model.addAttribute("run",s);return "agent-report";}
 
     @GetMapping("/api/agent/sessions") @ResponseBody
     public List<Map<String,Object>> sessions(){return workspace.state().sessions.stream().map(s->{Map<String,Object> item=new LinkedHashMap<>();item.put("id",s.id);item.put("question",s.question);item.put("phase",s.phase);item.put("created",s.created);item.put("sourceCount",s.sources.size());return item;}).toList();}
@@ -56,8 +60,7 @@ public class AgentWorkspaceController {
             }
             if(!imported.isEmpty())workspace.importPapers(imported);
         }catch(ResponseStatusException e){throw e;}catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Could not import attachment: "+e.getMessage(),e);}
-        String selected=Set.of("fast","balanced","deep").contains(mode)?mode:"balanced";
-        WorkspaceState.AgentSession session=workspace.ask(question,selected.equals("fast")?"evidence":"feynman",selected);
+        WorkspaceState.AgentSession session=research.start(question,mode);
         return Map.of("id",session.id,"attached",String.valueOf(imported.size()));
     }
 
@@ -65,7 +68,18 @@ public class AgentWorkspaceController {
     public Map<String,Boolean> remove(@PathVariable String id){find(id);workspace.removeSession(id);return Map.of("removed",true);}
 
     @GetMapping("/api/agent/sessions/{id}/report.md") @ResponseBody
-    public ResponseEntity<String> report(@PathVariable String id){var s=find(id);return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"research-agent-report.md\"").contentType(MediaType.parseMediaType("text/markdown;charset=UTF-8")).body("# "+s.question+"\n\n"+s.response);}
+    public ResponseEntity<String> report(@PathVariable String id){var s=find(id);return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"research-agent-report.md\"").contentType(MediaType.parseMediaType("text/markdown;charset=UTF-8")).body(ResearchMarkdown.report(s));}
+
+    /** Starts gap finding for a finished Balanced or Deep session. */
+    @PostMapping("/api/agent/sessions/{id}/gaps") @ResponseBody
+    public Map<String,String> findGaps(@PathVariable String id){
+        find(id);
+        try{research.startGaps(id);}catch(IllegalStateException e){throw new ResponseStatusException(HttpStatus.CONFLICT,e.getMessage());}catch(NoSuchElementException e){throw new ResponseStatusException(HttpStatus.NOT_FOUND,e.getMessage());}
+        return Map.of("gapStatus","queued");
+    }
+
+    @GetMapping("/api/agent/sessions/{id}/gaps.md") @ResponseBody
+    public ResponseEntity<String> gaps(@PathVariable String id){var s=find(id);if(s.gaps.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"No research gaps for this session yet");return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"research-gaps.md\"").contentType(MediaType.parseMediaType("text/markdown;charset=UTF-8")).body(ResearchMarkdown.gaps(s));}
 
     @GetMapping("/api/agent/sessions/{id}/table.csv") @ResponseBody
     public ResponseEntity<String> table(@PathVariable String id){var s=find(id);StringBuilder csv=new StringBuilder("Title,Authors,Year,DOI,Abstract,Conclusion,Abstract Focus,Key Contributions,Drawbacks / Gaps,Future Work\n");for(Paper p:s.sources){List<String> row=new ArrayList<>(List.of(p.getTitle(),p.getAuthors(),p.getYear(),p.getDoi(),p.getAbstractText(),p.getConclusionText()));for(String field:List.of("Abstract Focus","Key Contributions (with metrics)","Drawbacks / Gaps","Future Work"))row.add(p.getInsights().stream().filter(i->i.getField().equals(field)).map(i->i.getValue()).findFirst().orElse(""));csv.append(row.stream().map(AgentWorkspaceController::csv).collect(Collectors.joining(","))).append('\n');}return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"research-agent-table.csv\"").contentType(new MediaType("text","csv",StandardCharsets.UTF_8)).body(csv.toString());}
