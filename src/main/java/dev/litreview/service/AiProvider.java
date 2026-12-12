@@ -29,6 +29,9 @@ public final class AiProvider {
 
     /** The active provider, or null when no model is configured. Precedence: Gemini, OpenRouter, OpenAI/local endpoint. */
     public static Config resolve(){
+        String agnes=env("AGNES_API_KEY");
+        if(!agnes.isBlank() && (env("AI_PROVIDER").equalsIgnoreCase("agnes") || env("GEMINI_API_KEY").isBlank()))
+            return new Config("Agnes",or(env("AGNES_BASE_URL"),"https://apihub.agnes-ai.com/v1"),agnes,or(env("AGNES_TEXT_MODEL"),"agnes-2.5-flash"),List.of(),"");
         String gemini=env("GEMINI_API_KEY");
         if(!gemini.isBlank())return new Config("Gemini",GEMINI_ENDPOINT,gemini,or(env("GEMINI_MODEL"),"gemini-3.1-flash-lite"),List.of(or(env("GEMINI_FALLBACK_MODEL"),"gemini-flash-latest")),"");
         String router=env("OPENROUTER_API_KEY");
