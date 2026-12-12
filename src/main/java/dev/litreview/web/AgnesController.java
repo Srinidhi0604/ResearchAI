@@ -19,6 +19,11 @@ import java.util.*;
 public class AgnesController {
     @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.client.RestClientException.class)
     @ResponseBody public org.springframework.http.ResponseEntity<Map<String,String>> upstream(org.springframework.web.client.RestClientException error){
+        if(error instanceof org.springframework.web.client.RestClientResponseException response){
+            try{JsonNode body=json.readTree(response.getResponseBodyAsString());
+                if("video_queue_full".equals(body.path("code").asText()))return org.springframework.http.ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After","30").body(Map.of("code","video_queue_full","message","Agnes's video queue is full. No video was started. Wait 30 seconds and click Create video again."));
+            }catch(Exception ignored){}
+        }
         return org.springframework.http.ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("message","Agnes is temporarily unavailable. Try again shortly."));
     }
     private final RestClient client=RestClient.create();
@@ -45,7 +50,7 @@ public class AgnesController {
         String prompt=required(input.get("prompt"));return post("/images/generations",Map.of("model","agnes-image-2.5-flash","prompt",prompt,"size","1K","extra_body",Map.of("response_format","url")));
     }
     @PostMapping("/video") @ResponseBody public JsonNode video(@RequestBody Map<String,String> input)throws Exception{
-        String prompt=required(input.get("prompt"));return post("/videos",Map.of("model","agnes-video-2.5-flash","prompt",prompt,"seconds","4","size","720P","n",1,"mode","text"));
+        String prompt=required(input.get("prompt"));return post("/videos",Map.of("model","agnes-video-2.5-flash","prompt",prompt,"seconds","4","size","720P","n",1,"mode","text","aspect_ratio","16:9"));
     }
     @GetMapping("/video/{id}") @ResponseBody public JsonNode videoStatus(@PathVariable String id)throws Exception{
         if(!id.matches("[A-Za-z0-9_-]{1,128}"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid video ID");
