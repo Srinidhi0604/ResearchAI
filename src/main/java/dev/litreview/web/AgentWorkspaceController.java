@@ -24,7 +24,8 @@ public class AgentWorkspaceController {
     private final BibService bib;
     private final DoiService dois;
     private final ResearchRun research;
-    public AgentWorkspaceController(WorkspaceService workspace,PdfExtractionService pdf,BibService bib,DoiService dois,ResearchRun research){this.workspace=workspace;this.pdf=pdf;this.bib=bib;this.dois=dois;this.research=research;}
+    private final AgnesController agnes;
+    public AgentWorkspaceController(WorkspaceService workspace,PdfExtractionService pdf,BibService bib,DoiService dois,ResearchRun research,AgnesController agnes){this.workspace=workspace;this.pdf=pdf;this.bib=bib;this.dois=dois;this.research=research;this.agnes=agnes;}
 
     /** One shell, four pages. The feature name decides the title, composer fields and which runs are listed. */
     @GetMapping({"/app/agent","/app/reports","/app/reviews","/app/pharma"}) public String page(jakarta.servlet.http.HttpServletRequest request,org.springframework.ui.Model model){
@@ -56,16 +57,21 @@ public class AgentWorkspaceController {
     public WorkspaceState.AgentSession session(@PathVariable String id){return find(id);}
 
     @PostMapping(value="/api/agent/ask",consumes=MediaType.MULTIPART_FORM_DATA_VALUE) @ResponseBody
-    public Map<String,String> ask(@RequestParam String question,@RequestParam(defaultValue="balanced") String mode,@RequestParam(defaultValue="research") String kind,@RequestParam(defaultValue="false") boolean useLibrary,@RequestParam(defaultValue="") String criteria,@RequestParam(defaultValue="") String columns,@RequestParam(name="files",required=false) List<MultipartFile> files){
+    public Map<String,String> ask(@RequestParam String question,@RequestParam(defaultValue="balanced") String mode,@RequestParam(defaultValue="research") String kind,@RequestParam(defaultValue="false") boolean useLibrary,@RequestParam(defaultValue="") String criteria,@RequestParam(defaultValue="") String columns,@RequestParam(name="files",required=false) List<MultipartFile> files)throws Exception{
         if(question==null||question.isBlank())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Enter a research question");
         List<Paper> imported=new ArrayList<>();
+        String visualNote="";
         try {
             List<MultipartFile> pdfFiles=new ArrayList<>();
             if(files!=null)for(MultipartFile file:files)if(!file.isEmpty()){
                 String name=Optional.ofNullable(file.getOriginalFilename()).orElse("upload").toLowerCase(Locale.ROOT);
                 if(name.endsWith(".bib"))imported.addAll(bib.parse(new String(file.getBytes(),StandardCharsets.UTF_8)));
                 else if(name.endsWith(".pdf"))pdfFiles.add(file);
-                else throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Attach PDF or BibTeX files only");
+                else if(name.endsWith(".png")||name.endsWith(".jpg")||name.endsWith(".jpeg")||name.endsWith(".webp")){
+                    if(!visualNote.isBlank())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Attach one image per research question");
+                    visualNote=agnes.vision("Describe only visible structural features relevant to this question: "+question,file).get("text");
+                }
+                else throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Attach PDF, BibTeX, or one image");
             }
             for(int i=0;i<pdfFiles.size();i++){
                 Paper paper=i<imported.size()?imported.get(i):new Paper("PDF paper "+(i+1),"Unknown authors","—","");
@@ -81,7 +87,7 @@ public class AgentWorkspaceController {
             if(!imported.isEmpty())workspace.importPapers(imported);
         }catch(ResponseStatusException e){throw e;}catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Could not import attachment: "+e.getMessage(),e);}
         WorkspaceState.AgentSession session;
-        try{session=research.start(question,mode,kind,useLibrary,criteria,columns);}catch(IllegalArgumentException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,e.getMessage());}
+        try{session=research.start(question,mode,kind,useLibrary,criteria,columns,visualNote);}catch(IllegalArgumentException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,e.getMessage());}
         return Map.of("id",session.id,"attached",String.valueOf(imported.size()));
     }
 

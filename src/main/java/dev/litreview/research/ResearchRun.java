@@ -70,9 +70,13 @@ public class ResearchRun {
 
     /** kind picks the page and report shape; useLibrary reports on saved papers instead of searching. */
     public AgentSession start(String question, String mode, String kind, boolean useLibrary, String userCriteria, String userColumns) {
+        return start(question,mode,kind,useLibrary,userCriteria,userColumns,"");
+    }
+    public AgentSession start(String question, String mode, String kind, boolean useLibrary, String userCriteria, String userColumns,String visualNote) {
         if (question == null || question.isBlank()) throw new IllegalArgumentException("Enter a research question");
         AgentSession session = new AgentSession();
         session.question = question.trim();
+        session.visualNote = visualNote == null ? "" : visualNote;
         session.mode = MODES.contains(mode) && !"fast".equals(mode) ? mode : "balanced";
         session.kind = KINDS.contains(kind) ? kind : "research";
         session.useLibrary = useLibrary;

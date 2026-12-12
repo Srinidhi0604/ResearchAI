@@ -43,6 +43,7 @@ public class WorkspaceState {
         public boolean enabled=true;
     }
     public static class AgentSession {
+        public String visualNote="";
         public String id=UUID.randomUUID().toString(), question="", response="", created=java.time.LocalDateTime.now().toString();
         public String phase="queued", mode="balanced", retrievalSummary="";
         public int candidatesRetrieved, sourcesScreened, sourcesSelected;

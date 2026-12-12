@@ -36,3 +36,5 @@
 .composer-extra{padding:4px 12px;font-size:12px;color:var(--muted)}.composer-extra textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12px;margin:4px 0}
 .wide-table{min-width:100%;width:max-content}.wide-table td,.wide-table th{min-width:190px;max-width:280px;vertical-align:top}.wide-table td:first-child,.wide-table th:first-child{min-width:34px;width:34px}.wide-table td:nth-child(3),.wide-table th:nth-child(3){min-width:70px}.filter-row input{width:100%;font-size:11px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;font-weight:400}.sort-button{border:0;background:none;font-weight:600;padding:0}
 .chart-wrap{overflow:auto}
+
+.visual-observation{white-space:pre-wrap;border:1px solid #c8dedb;border-radius:12px;background:#f3faf8;padding:14px;margin:14px 0;line-height:1.5;color:#17494b}
