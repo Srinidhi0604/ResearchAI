@@ -42,6 +42,10 @@ public final class AiProvider {
         String endpoint=or(base,"https://api.openai.com/v1");
         return new Config(base.isBlank()?"OpenAI":"Local model",endpoint,key,or(setting("OPENAI_MODEL","model"),"gpt-4o-mini"),List.of(),"");
     }
+    public static Config resolveAgent(){
+        String key=env("AGNES_API_KEY");
+        return new Config("Agnes",or(env("AGNES_BASE_URL"),"https://apihub.agnes-ai.com/v1"),key,or(env("AGNES_TEXT_MODEL"),"agnes-2.5-flash"),List.of(),key.isBlank()?"Set AGNES_API_KEY for research-agent runs":"");
+    }
     public static boolean configured(){Config c=resolve();return c!=null&&c.problem().isBlank();}
 
     /** Sends one chat request and returns the assistant text. schema may be null for free text. */

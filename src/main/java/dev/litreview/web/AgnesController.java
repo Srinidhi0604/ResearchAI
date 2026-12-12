@@ -17,6 +17,10 @@ import java.util.*;
 @Controller
 @RequestMapping("/api/agent/agnes")
 public class AgnesController {
+    @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.client.RestClientException.class)
+    @ResponseBody public org.springframework.http.ResponseEntity<Map<String,String>> upstream(org.springframework.web.client.RestClientException error){
+        return org.springframework.http.ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("message","Agnes is temporarily unavailable. Try again shortly."));
+    }
     private final RestClient client=RestClient.create();
     private final ObjectMapper json=new ObjectMapper();
     private String key(){String value=System.getenv("AGNES_API_KEY");if(value==null||value.isBlank())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Set AGNES_API_KEY on the server");return value;}

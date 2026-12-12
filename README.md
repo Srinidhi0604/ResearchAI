@@ -428,10 +428,10 @@ The library workspace is at `/app/library` and the pharma use cases are at `/ind
 
 `/app/agent`, `/app/reports`, `/app/reviews` and `/app/pharma` share one shell and each lists only its own runs. Reviews and pharma runs produce a structured report: study characteristics, one table per outcome with counted findings, comparison and summary. Search covers your library, OpenAlex, Semantic Scholar, PubMed, Europe PMC and, as a fallback, Crossref. Pharma runs also search ClinicalTrials.gov. Charts plot only numbers found in a quote from their source.
 
-## Optional Agnes integration for Syntheos
+## Agnes research agent and Syntheos
 
-The existing research agent can use Agnes for text synthesis when the server has `AGNES_API_KEY`. If Gemini is also configured, Gemini remains the default; set `AI_PROVIDER=agnes` to select Agnes for research runs. Optional `AGNES_TEXT_MODEL` defaults to `agnes-2.5-flash`, and `AGNES_BASE_URL` defaults to `https://apihub.agnes-ai.com/v1`. Never put an API key in Git or browser JavaScript.
+Research-agent runs use Agnes for model calls and require `AGNES_API_KEY` on the server. Gemini remains available for other app features. `AGNES_TEXT_MODEL` defaults to `agnes-2.5-flash`, and `AGNES_BASE_URL` defaults to `https://apihub.agnes-ai.com/v1`. On Windows, `tools/start-agnes.ps1` can load a key encrypted for the current user from `data/agnes-key.dpapi`. Never put an API key in Git or browser JavaScript.
 
 In `/app/agent`, expand **Agnes visual tools** to analyze an uploaded PNG/JPEG/WebP structure-viewer screenshot, generate an illustration, or request a short video. The vision result describes visible features and is not a computational protein validation. Image and video outputs are presentation assets, not measured structures. The video tool polls the Agnes job until completion. These visual assets are not yet saved into research sessions. When the AlphaFold viewer code is merged, its screenshot/export control can send an image to `/api/agent/agnes/vision` with multipart fields `prompt` and `image`; no viewer code is currently in this checkout. Structure verification still requires dedicated bioinformatics tools and experimental confirmation.
 
-The visual endpoints are `/api/agent/agnes/vision`, `/api/agent/agnes/image`, `/api/agent/agnes/video`, and `/api/agent/agnes/video/{id}`. Without a configured key they report a service-unavailable response. The app builds and runs without Agnes credentials.
+The visual endpoints are `/api/agent/agnes/vision`, `/api/agent/agnes/image`, `/api/agent/agnes/video`, and `/api/agent/agnes/video/{id}`. Without a configured key they report a service-unavailable response. Research-agent runs require Agnes credentials; the app can still build without them.

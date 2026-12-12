@@ -58,7 +58,7 @@ public class ResearchRun {
         this.search = search;
         this.agent = new ResearchAgent(model);
         this.screening = new Screening(model);
-        this.extraction = new Extraction(model, new PaperAnalysis(llm));
+        this.extraction = new Extraction(model, new PaperAnalysis(new LlmExtractionService(true)));
         this.writer = new ReportWriter(model);
         this.gridBuilder = new GridBuilder(model);
         this.crossPaper = new CrossPaperAnalysis(model);
@@ -73,7 +73,7 @@ public class ResearchRun {
         if (question == null || question.isBlank()) throw new IllegalArgumentException("Enter a research question");
         AgentSession session = new AgentSession();
         session.question = question.trim();
-        session.mode = MODES.contains(mode) ? mode : "balanced";
+        session.mode = MODES.contains(mode) && !"fast".equals(mode) ? mode : "balanced";
         session.kind = KINDS.contains(kind) ? kind : "research";
         session.useLibrary = useLibrary;
         session.userCriteria = userCriteria == null ? "" : userCriteria;

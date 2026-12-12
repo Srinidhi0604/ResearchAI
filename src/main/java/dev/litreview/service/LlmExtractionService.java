@@ -9,6 +9,9 @@ import java.util.*;
 
 @Service
 public class LlmExtractionService {
+    private final boolean agentOnly;
+    public LlmExtractionService(){this(false);}
+    public LlmExtractionService(boolean agentOnly){this.agentOnly=agentOnly;}
     private static final List<String> FIELDS=List.of("Abstract Focus","Conclusion","Key Contributions (with metrics)","Drawbacks / Gaps","Future Work");
     private final RestClient client=localClient();
     private final ThreadLocal<String> lastMode=ThreadLocal.withInitial(()->"Source excerpts");
@@ -16,7 +19,7 @@ public class LlmExtractionService {
     private RestClient localClient(){var factory=new org.springframework.http.client.JdkClientHttpRequestFactory(java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(10)).build());factory.setReadTimeout(java.time.Duration.ofSeconds(180));return RestClient.builder().requestFactory(factory).build();}
     private final ObjectMapper mapper=new ObjectMapper();
     public List<Insight> extract(String doi,String abstractText,String results,String discussion,String limitations,String futureWork,String conclusion) {
-        AiProvider.Config ai=AiProvider.resolve();
+        AiProvider.Config ai=agentOnly?AiProvider.resolveAgent():AiProvider.resolve();
         if(ai==null||!ai.problem().isBlank()){lastMode.set("Source excerpts ("+(ai==null?"no AI model configured":ai.problem())+")");return excerpts(doi,abstractText,results,discussion,limitations,futureWork,conclusion);}
         try {
             String endpoint=ai.endpoint(),model=ai.model();

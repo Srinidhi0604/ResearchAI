@@ -10,6 +10,6 @@ public interface Model {
     String chat(String system, String user, String schemaName, Map<String, Object> schema, int maxTokens) throws AiProvider.AiException;
 
     static Model live() {
-        return (system, user, schemaName, schema, maxTokens) -> AiProvider.chat(AiProvider.resolve(), system, user, schemaName, schema, maxTokens);
+        return (system, user, schemaName, schema, maxTokens) -> AiProvider.chat(AiProvider.resolveAgent(), system, user, schemaName, schema, maxTokens);
     }
 }
