@@ -26,6 +26,13 @@ public class AgnesController {
     private String key(){String value=System.getenv("AGNES_API_KEY");if(value==null||value.isBlank())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Set AGNES_API_KEY on the server");return value;}
     private String base(){return Optional.ofNullable(System.getenv("AGNES_BASE_URL")).filter(s->!s.isBlank()).orElse("https://apihub.agnes-ai.com/v1").replaceAll("/+$","");}
     @GetMapping("/status") @ResponseBody public Map<String,Object> status(){return Map.of("configured",System.getenv("AGNES_API_KEY")!=null&&!System.getenv("AGNES_API_KEY").isBlank());}
+    @PostMapping("/answer") @ResponseBody public Map<String,String> answer(@RequestBody Map<String,String> input)throws Exception{
+        String prompt=required(input.get("prompt"));
+        JsonNode result=post("/chat/completions",Map.of("model",Optional.ofNullable(System.getenv("AGNES_TEXT_MODEL")).filter(s->!s.isBlank()).orElse("agnes-2.5-flash"),"max_tokens",1800,"messages",List.of(Map.of("role","system","content","You are Syntheos's scientific assistant. Answer the question directly. Clearly state uncertainty. Do not invent citations or claim to have searched papers or verified protein designs. This is a direct model answer without literature retrieval."),Map.of("role","user","content",prompt))));
+        String text=result.path("choices").path(0).path("message").path("content").asText("");
+        if(text.isBlank())throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Agnes returned an empty answer");
+        return Map.of("text",text,"provider","Agnes","mode","Direct answer · no source screening");
+    }
     @PostMapping(value="/vision",consumes=MediaType.MULTIPART_FORM_DATA_VALUE) @ResponseBody
     public Map<String,String> vision(@RequestParam String prompt,@RequestParam MultipartFile image)throws Exception{
         if(image.isEmpty()||image.getSize()>8_000_000)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose an image under 8 MB");

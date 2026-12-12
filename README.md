@@ -435,3 +435,7 @@ Research-agent runs use Agnes for model calls and require `AGNES_API_KEY` on the
 In `/app/agent`, attach a PNG/JPEG/WebP image through the existing + attachment button with your research question. Agnes analyzes the image, and its observation appears in the same research thread. Research citations still come from papers; the image observation is labeled separately and cannot verify stability, binding, or experimental performance. This supports screenshots exported by a protein structure viewer when that viewer is merged.
 
 The image analysis endpoint is `/api/agent/agnes/vision`. After a report completes, its artifact menu can request an Agnes conceptual image or video based on the research question. Generated media are presentation aids and are not saved as source evidence; the video operation depends on Agnes service availability. Without a configured key they report a service-unavailable response. Research-agent runs require Agnes credentials; the app can still build without them.
+
+### Direct Agnes testing
+
+The agent page includes an **Agnes answer** section with its own input and direct answer/image/video controls. This section calls Agnes endpoints immediately and never starts paper search, screening, or report extraction. Use **Ask Agnes** for a direct model answer; it is labeled separately from a sourced research report. Image/video prompts request generated presentation assets. Video availability depends on Agnes. A live test of `POST /api/agent/agnes/answer` for protein thermostability returned a nonempty Agnes answer.
